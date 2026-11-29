@@ -18,14 +18,15 @@ jobs:
   changes:
     name: Detect Go changes
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
     outputs:
       go: ${{ steps.filter.outputs.go }}
     steps:
       - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
         with:
           fetch-depth: 2
       - uses: dorny/paths-filter@v4
+        if: github.event_name == 'pull_request'
         id: filter
         with:
           filters: |
