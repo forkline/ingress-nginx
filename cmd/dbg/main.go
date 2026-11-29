@@ -32,6 +32,8 @@ const (
 	certsPath    = "/configuration/certs"
 )
 
+var configurationClient = nginx.NewConfigurationClient(nginx.ConfigurationSocketDir)
+
 func main() {
 	rootCmd := &cobra.Command{
 		Use:   "dbg",
@@ -108,7 +110,7 @@ func main() {
 	}
 	rootCmd.AddCommand(confCmd)
 
-	rootCmd.PersistentFlags().IntVar(&nginx.StatusPort, "status-port", 10246, `Port to use for the lua HTTP endpoint configuration.`)
+	rootCmd.PersistentFlags().IntVar(&nginx.StatusPort, "status-port", 10246, `Deprecated: diagnostics use a local Unix socket.`)
 
 	if err := rootCmd.Execute(); err != nil {
 		fmt.Println(err)
@@ -117,7 +119,7 @@ func main() {
 }
 
 func backendsAll() {
-	statusCode, body, requestErr := nginx.NewGetStatusRequest(backendsPath)
+	statusCode, body, requestErr := configurationClient.Get(backendsPath)
 	if requestErr != nil {
 		fmt.Println(requestErr)
 		return
@@ -138,7 +140,7 @@ func backendsAll() {
 }
 
 func backendsList() {
-	statusCode, body, requestErr := nginx.NewGetStatusRequest(backendsPath)
+	statusCode, body, requestErr := configurationClient.Get(backendsPath)
 	if requestErr != nil {
 		fmt.Println(requestErr)
 		return
@@ -169,7 +171,7 @@ func backendsList() {
 }
 
 func backendsGet(name string) {
-	statusCode, body, requestErr := nginx.NewGetStatusRequest(backendsPath)
+	statusCode, body, requestErr := configurationClient.Get(backendsPath)
 	if requestErr != nil {
 		fmt.Println(requestErr)
 		return
@@ -209,7 +211,7 @@ func backendsGet(name string) {
 }
 
 func certGet(host string) {
-	statusCode, body, requestErr := nginx.NewGetStatusRequest(certsPath + "?hostname=" + host)
+	statusCode, body, requestErr := configurationClient.Get(certsPath + "?hostname=" + host)
 	if requestErr != nil {
 		fmt.Println(requestErr)
 		return

@@ -212,8 +212,8 @@ Takes the form "<host>:port". If not provided, no admission controller is starte
 		disableFullValidationTest = flags.Bool("disable-full-test", false,
 			`Disable full test of all merged ingresses at the admission stage and tests the template of the ingress being created or updated  (full test of all ingresses is enabled by default).`)
 
-		statusPort = flags.Int("status-port", 10246, `Port to use for the lua HTTP endpoint configuration.`)
-		streamPort = flags.Int("stream-port", 10247, "Port to use for the lua TCP/UDP endpoint configuration.")
+		statusPort = flags.Int("status-port", 10246, "Loopback port for NGINX health and status.")
+		streamPort = flags.Int("stream-port", 10247, "Reserved loopback port; TCP/UDP configuration uses a Unix socket.")
 
 		internalLoggerAddress = flags.String("internal-logger-address", "127.0.0.1:11514", "Address to be used when binding internal syslogger.")
 

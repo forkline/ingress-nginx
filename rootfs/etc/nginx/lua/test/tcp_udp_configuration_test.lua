@@ -28,6 +28,7 @@ local function get_mocked_ngx_env()
     req = {
       socket = function()
         return {
+          send = function(_, data) return #data end,
           receiveuntil = function(self, delim)
             local data = cjson.encode(get_backends())
             local reader_called = false
@@ -84,6 +85,14 @@ describe("TCP/UDP Configuration", function()
   end)
 
   describe("call()", function()
+    it("acknowledges an accepted configuration update", function()
+      local socket = ngx.req.socket()
+      local s = spy.on(socket, "send")
+      ngx.req.socket = function() return socket end
+      assert.has_no.errors(configuration.call)
+      assert.spy(s).was_called_with(socket, "OK\n")
+    end)
+
     it("stores backends data in shared dict on valid input", function()
       assert.has_no.errors(configuration.call)
       local stored = ngx.shared.tcp_udp_configuration_data:get("backends")

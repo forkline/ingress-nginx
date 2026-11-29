@@ -110,7 +110,8 @@ func NewNGINXController(config *Configuration, mc metric.Collector) *NGINXContro
 
 		metricCollector: mc,
 
-		command: NewNginxCommand(),
+		command:             NewNginxCommand(),
+		configurationClient: nginx.NewConfigurationClient(nginx.ConfigurationSocketDir),
 	}
 
 	if n.cfg.ValidationWebhook != "" {
@@ -263,7 +264,8 @@ type NGINXController struct {
 
 	validationWebhookServer *http.Server
 
-	command NginxExecTester
+	command             NginxExecTester
+	configurationClient *nginx.ConfigurationClient
 
 	lastConfigSuccess bool
 }
@@ -271,6 +273,10 @@ type NGINXController struct {
 // Start starts a new NGINX master process running in the foreground.
 func (n *NGINXController) Start() {
 	klog.InfoS("Starting NGINX Ingress controller")
+
+	if err := nginx.PrepareConfigurationSocketDir(nginx.ConfigurationSocketDir); err != nil {
+		klog.Fatalf("Unable to prepare internal configuration sockets: %v", err)
+	}
 
 	n.store.Run(n.stopCh)
 
@@ -641,9 +647,21 @@ func (n *NGINXController) generateTemplate(cfg ngx_config.Configuration, ingress
 
 // testTemplate checks if the NGINX configuration inside the byte array is valid
 // running the command "nginx -t" using a temporal file.
+func checkConfigurationListeners(cfg []byte) error {
+	for _, socket := range []string{nginx.ConfigurationHTTPSocket, nginx.ConfigurationStreamSocket} {
+		if !bytes.Contains(cfg, []byte("listen unix:"+socket+" ssl;")) {
+			return fmt.Errorf("custom NGINX template is missing the dynamic configuration listener unix:%s ssl; update it from the bundled template", socket)
+		}
+	}
+	return nil
+}
+
 func (n *NGINXController) testTemplate(cfg []byte) error {
 	if len(cfg) == 0 {
 		return fmt.Errorf("invalid NGINX configuration (empty)")
+	}
+	if err := checkConfigurationListeners(cfg); err != nil {
+		return err
 	}
 	tmpfile, err := os.CreateTemp(filepath.Join(os.TempDir(), "nginx"), tempNginxPattern)
 	if err != nil {
@@ -868,7 +886,7 @@ func (n *NGINXController) setupSSLProxy() {
 func (n *NGINXController) configureDynamically(pcfg *ingress.Configuration) error {
 	backendsChanged := !reflect.DeepEqual(n.runningConfig.Backends, pcfg.Backends)
 	if backendsChanged {
-		err := configureBackends(pcfg.Backends)
+		err := n.configureBackends(pcfg.Backends)
 		if err != nil {
 			return err
 		}
@@ -876,7 +894,7 @@ func (n *NGINXController) configureDynamically(pcfg *ingress.Configuration) erro
 
 	streamConfigurationChanged := !reflect.DeepEqual(n.runningConfig.TCPEndpoints, pcfg.TCPEndpoints) || !reflect.DeepEqual(n.runningConfig.UDPEndpoints, pcfg.UDPEndpoints)
 	if streamConfigurationChanged {
-		err := updateStreamConfiguration(pcfg.TCPEndpoints, pcfg.UDPEndpoints)
+		err := n.updateStreamConfiguration(pcfg.TCPEndpoints, pcfg.UDPEndpoints)
 		if err != nil {
 			return err
 		}
@@ -884,7 +902,7 @@ func (n *NGINXController) configureDynamically(pcfg *ingress.Configuration) erro
 
 	serversChanged := !reflect.DeepEqual(n.runningConfig.Servers, pcfg.Servers)
 	if serversChanged {
-		err := configureCertificates(pcfg.Servers)
+		err := n.configureCertificates(pcfg.Servers)
 		if err != nil {
 			return err
 		}
@@ -893,8 +911,8 @@ func (n *NGINXController) configureDynamically(pcfg *ingress.Configuration) erro
 	return nil
 }
 
-func updateStreamConfiguration(tcpEndpoints, udpEndpoints []ingress.L4Service) error {
-	streams := make([]ingress.Backend, 0)
+func (n *NGINXController) updateStreamConfiguration(tcpEndpoints, udpEndpoints []ingress.L4Service) error {
+	streams := make([]ingress.Backend, 0, len(tcpEndpoints)+len(udpEndpoints))
 	for i := range tcpEndpoints {
 		ep := &tcpEndpoints[i]
 		var service *apiv1.Service
@@ -931,26 +949,10 @@ func updateStreamConfiguration(tcpEndpoints, udpEndpoints []ingress.L4Service) e
 		return err
 	}
 
-	hostPort := net.JoinHostPort("127.0.0.1", fmt.Sprintf("%v", nginx.StreamPort))
-	conn, err := net.Dial("tcp", hostPort)
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-
-	_, err = conn.Write(buf)
-	if err != nil {
-		return err
-	}
-	_, err = fmt.Fprintf(conn, "\r\n")
-	if err != nil {
-		return err
-	}
-
-	return nil
+	return n.configurationClient.UpdateStream(buf)
 }
 
-func configureBackends(rawBackends []*ingress.Backend) error {
+func (n *NGINXController) configureBackends(rawBackends []*ingress.Backend) error {
 	backends := make([]*ingress.Backend, len(rawBackends))
 
 	for i, backend := range rawBackends {
@@ -983,7 +985,7 @@ func configureBackends(rawBackends []*ingress.Backend) error {
 		backends[i] = luaBackend
 	}
 
-	statusCode, _, err := nginx.NewPostStatusRequest("/configuration/backends", "application/json", backends)
+	statusCode, _, err := n.configurationClient.Post("/configuration/backends", backends)
 	if err != nil {
 		return err
 	}
@@ -1002,7 +1004,7 @@ type sslConfiguration struct {
 
 // configureCertificates JSON encodes certificates and POSTs it to an internal HTTP endpoint
 // that is handled by Lua
-func configureCertificates(rawServers []*ingress.Server) error {
+func (n *NGINXController) configureCertificates(rawServers []*ingress.Server) error {
 	configuration := &sslConfiguration{
 		Certificates: map[string]string{},
 		Servers:      map[string]string{},
@@ -1039,7 +1041,7 @@ func configureCertificates(rawServers []*ingress.Server) error {
 		configure(redirect.From, redirect.SSLCert)
 	}
 
-	statusCode, _, err := nginx.NewPostStatusRequest("/configuration/servers", "application/json", configuration)
+	statusCode, _, err := n.configurationClient.Post("/configuration/servers", configuration)
 	if err != nil {
 		return err
 	}

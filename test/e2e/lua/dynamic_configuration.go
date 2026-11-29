@@ -52,6 +52,59 @@ var _ = framework.IngressNginxDescribe("[Lua] dynamic configuration", func() {
 		})
 	})
 
+	ginkgo.It("keeps configuration private without changing diagnostics when debug logging is enabled", func() {
+		f.UpdateNginxConfigMapData("error-log-level", "debug")
+		f.UpdateNginxConfigMapData("debug-connections", "127.0.0.1")
+		f.WaitForNginxConfiguration(func(cfg string) bool {
+			return strings.Contains(cfg, "debug_connection 127.0.0.1;") && strings.Contains(cfg, "error.log debug;")
+		})
+
+		for _, path := range []string{"/configuration/backends", "/configuration/general", "/configuration/certs?hostname=foo.com", "/configuration/servers"} {
+			cmd := fmt.Sprintf("sh -c 'wget -S -O /dev/null http://127.0.0.1:10246%s 2>&1 || true'", path)
+			output, err := f.ExecIngressPod(cmd)
+			assert.NoError(ginkgo.GinkgoT(), err)
+			assert.Contains(ginkgo.GinkgoT(), output, "403 Forbidden")
+		}
+		output, err := f.ExecIngressPod("sh -c 'wget -S -O /dev/null --post-data=\"{}\" http://127.0.0.1:10246/configuration/backends 2>&1 || true'")
+		assert.NoError(ginkgo.GinkgoT(), err)
+		assert.Contains(ginkgo.GinkgoT(), output, "403 Forbidden")
+
+		output, err = f.ExecIngressPod(`sh -c 'printf "GET /configuration/backends HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" |
+			openssl s_client -quiet -unix /tmp/nginx/configuration/http.sock -CAfile /tmp/nginx/configuration/ca.crt -verify_hostname localhost -verify_return_error 2>/dev/null |
+			grep "^HTTP/"'`)
+		assert.NoError(ginkgo.GinkgoT(), err)
+		assert.Contains(ginkgo.GinkgoT(), output, "400 Bad Request")
+
+		output, err = f.ExecIngressPod("/dbg backends list")
+		assert.NoError(ginkgo.GinkgoT(), err)
+		assert.Contains(ginkgo.GinkgoT(), output, f.Namespace+"-"+framework.EchoService+"-80")
+		output, err = f.ExecIngressPod("stat -c %a /tmp/nginx/configuration")
+		assert.NoError(ginkgo.GinkgoT(), err)
+		assert.Equal(ginkgo.GinkgoT(), "700", strings.TrimSpace(output))
+		f.HTTPTestClient().GET("/").WithHeader("Host", "foo.com").Expect().Status(http.StatusOK)
+
+		logs, err := f.NginxLogs()
+		assert.NoError(ginkgo.GinkgoT(), err)
+		assert.False(ginkgo.GinkgoT(), strings.Contains(strings.ToLower(logs), "x-ingress-nginx-configuration-token"),
+			"configuration authentication must not send a bearer header")
+	})
+
+	ginkgo.It("returns a local error on the configuration listener when custom HTTP errors are enabled", func() {
+		f.UpdateNginxConfigMapData("custom-http-errors", "404")
+		f.WaitForNginxConfiguration(func(cfg string) bool {
+			return strings.Contains(cfg, "error_page 404 = @configuration_error;")
+		})
+
+		output, err := f.ExecIngressPod(`sh -c 'printf "GET /not-found HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" |
+			openssl s_client -quiet -unix /tmp/nginx/configuration/http.sock \
+				-CAfile /tmp/nginx/configuration/ca.crt -verify_hostname localhost -verify_return_error \
+				-cert /tmp/nginx/configuration/client.crt -key /tmp/nginx/configuration/client.key 2>/dev/null |
+			grep -iE "^(HTTP/|Location:)"'`)
+		assert.NoError(ginkgo.GinkgoT(), err)
+		assert.Contains(ginkgo.GinkgoT(), output, "403 Forbidden")
+		assert.NotContains(ginkgo.GinkgoT(), strings.ToLower(output), "location:")
+	})
+
 	ginkgo.Context("when only backends change", func() {
 		ginkgo.It("handles endpoints only changes", func() {
 			var nginxConfig string

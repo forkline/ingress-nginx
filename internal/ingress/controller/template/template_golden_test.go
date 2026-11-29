@@ -63,6 +63,16 @@ func mustRenderTemplate(t *testing.T, tc *config.TemplateConfig) string {
 	return string(out)
 }
 
+func TestCustomErrorsDoNotRoutePrivateConfiguration(t *testing.T) {
+	cfg := config.NewDefault()
+	cfg.CustomHTTPErrors = []int{400, 403, 404}
+	rendered := mustRenderTemplate(t, &config.TemplateConfig{Cfg: cfg})
+	assert.Contains(t, rendered, "error_page 400 = @configuration_error;")
+	assert.Contains(t, rendered, "error_page 403 = @configuration_error;")
+	assert.Contains(t, rendered, "error_page 404 = @configuration_error;")
+	assert.Contains(t, rendered, "location @configuration_error {\n\t\t\treturn 403;\n\t\t}")
+}
+
 func TestGoldenTemplates(t *testing.T) {
 	pathPrefix := networking.PathTypePrefix
 	pathExact := networking.PathTypeExact

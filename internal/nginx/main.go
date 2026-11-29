@@ -17,8 +17,6 @@ limitations under the License.
 package nginx
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -78,30 +76,6 @@ func NewGetStatusRequest(path string) (statusCode int, data []byte, err error) {
 	}
 
 	return res.StatusCode, data, nil
-}
-
-// NewPostStatusRequest creates a new POST request to the internal NGINX status server
-func NewPostStatusRequest(path, contentType string, data interface{}) (statusCode int, body []byte, err error) {
-	url := fmt.Sprintf("http://127.0.0.1:%v%v", StatusPort, path)
-
-	buf, err := json.Marshal(data)
-	if err != nil {
-		return 0, nil, err
-	}
-
-	client := http.Client{}
-	res, err := client.Post(url, contentType, bytes.NewReader(buf))
-	if err != nil {
-		return 0, nil, err
-	}
-	defer res.Body.Close()
-
-	body, err = io.ReadAll(res.Body)
-	if err != nil {
-		return 0, nil, err
-	}
-
-	return res.StatusCode, body, nil
 }
 
 // GetServerBlock takes an nginx.conf file and a host and tries to find the server block for that host

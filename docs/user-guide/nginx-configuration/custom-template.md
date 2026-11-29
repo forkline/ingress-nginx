@@ -21,6 +21,14 @@ This includes using a [Configmap](https://kubernetes.io/docs/concepts/storage/vo
 
 **Please note the template is tied to the Go code. Do not change names in the variable `$cfg`.**
 
+Custom templates must include the private dynamic configuration listeners from the bundled template:
+
+- `listen unix:{{ configurationHTTPSocket }} ssl;` with the corresponding server certificate, client CA and `ssl_verify_client on;`, and the `/configuration` Lua handler.
+- `listen unix:{{ configurationStreamSocket }} ssl;` with the corresponding server certificate, client CA and `ssl_verify_client on;`, and the TCP/UDP configuration Lua handler.
+- Keep the loopback TCP `/configuration` location returning `403`. Do not expose the private handlers or their client credentials on TCP.
+
+The controller rejects templates missing either private listener. Existing templates need updating before upgrading; full NGINX reloads alone do not keep endpoint-only and TCP/UDP updates working. `/tmp/nginx` must be writable and owned by the controller user, including in read-only-root-filesystem deployments. The controller creates a private `configuration` subdirectory for the sockets and its process-local TLS credentials.
+
 For more information about the template syntax please check the [Go template package](https://golang.org/pkg/text/template/).
 In addition to the built-in functions provided by the Go package the following functions are also available:
 

@@ -710,6 +710,41 @@ http {
         }
 
         location /configuration {
+            return 403;
+        }
+        location / {
+            return 404;
+        }
+    }
+    server {
+        listen unix:{{ configurationHTTPSocket }} ssl;
+        ssl_protocols TLSv1.3;
+        ssl_certificate {{ configurationSocketDir }}/server.crt;
+        ssl_certificate_key {{ configurationSocketDir }}/server.key;
+        ssl_client_certificate {{ configurationSocketDir }}/ca.crt;
+        ssl_verify_client on;
+        ssl_session_cache off;
+        ssl_session_tickets off;
+        {{- range $errCode := $cfg.CustomHTTPErrors }}
+        error_page {{ $errCode }} = @configuration_error;
+        {{- end }}
+        {{- if $cfg.CustomHTTPErrors }}
+        location @configuration_error {
+            return 403;
+        }
+        {{- end }}
+        server_name localhost;
+        set $proxy_upstream_name "internal";
+        keepalive_timeout 0;
+        gzip off;
+        access_log off;
+        {{- if $all.Cfg.EnableModsecurity }}
+        modsecurity off;
+        {{- end }}
+        {{- if $cfg.EnableOpentelemetry }}
+        opentelemetry off;
+        {{- end }}
+        location /configuration {
             client_max_body_size                    {{ luaConfigurationRequestBodySize $cfg }};
             client_body_buffer_size                 {{ luaConfigurationRequestBodySize $cfg }};
             proxy_buffering                         off;
@@ -759,9 +794,19 @@ stream {
 
     server {
         listen 127.0.0.1:{{ .StreamPort }};
-
         access_log off;
-
+        return "";
+    }
+    server {
+        listen unix:{{ configurationStreamSocket }} ssl;
+        ssl_protocols TLSv1.3;
+        ssl_certificate {{ configurationSocketDir }}/server.crt;
+        ssl_certificate_key {{ configurationSocketDir }}/server.key;
+        ssl_client_certificate {{ configurationSocketDir }}/ca.crt;
+        ssl_verify_client on;
+        ssl_session_cache off;
+        ssl_session_tickets off;
+        access_log off;
         content_by_lua_file /etc/nginx/lua/nginx/ngx_conf_content_tcp_udp.lua;
     }
 

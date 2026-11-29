@@ -44,6 +44,7 @@ import (
 	"k8s.io/ingress-nginx/internal/ingress/annotations/ratelimit"
 	"k8s.io/ingress-nginx/internal/ingress/controller/config"
 	ing_net "k8s.io/ingress-nginx/internal/net"
+	"k8s.io/ingress-nginx/internal/nginx"
 	"k8s.io/ingress-nginx/pkg/apis/ingress"
 )
 
@@ -267,6 +268,9 @@ func (t *Template) Write(conf *config.TemplateConfig) ([]byte, error) {
 }
 
 var funcMap = text_template.FuncMap{
+	"configurationSocketDir":    func() string { return nginx.ConfigurationSocketDir },
+	"configurationHTTPSocket":   func() string { return nginx.ConfigurationHTTPSocket },
+	"configurationStreamSocket": func() string { return nginx.ConfigurationStreamSocket },
 	"empty": func(input interface{}) bool {
 		check, ok := input.(string)
 		if ok {

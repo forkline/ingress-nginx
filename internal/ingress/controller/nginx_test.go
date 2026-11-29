@@ -17,6 +17,8 @@ limitations under the License.
 package controller
 
 import (
+	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"io"
 	"net"
@@ -37,18 +39,60 @@ import (
 	"k8s.io/ingress-nginx/pkg/apis/ingress"
 )
 
-func TestConfigureDynamically(t *testing.T) {
-	listener, err := tryListen("tcp", fmt.Sprintf(":%v", nginx.StatusPort))
+func newConfigurationTestListener(t *testing.T) (net.Listener, *nginx.ConfigurationClient) {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "ingress-config-test-")
 	if err != nil {
-		t.Fatalf("creating tcp listener: %s", err)
+		t.Fatal(err)
 	}
-	defer listener.Close()
+	t.Cleanup(func() {
+		if err := os.RemoveAll(dir); err != nil {
+			t.Error(err)
+		}
+	})
+	socketDir := filepath.Join(dir, "sock")
+	if err := nginx.PrepareConfigurationSocketDir(socketDir); err != nil {
+		t.Fatal(err)
+	}
+	cert, err := tls.LoadX509KeyPair(filepath.Join(socketDir, "server.crt"), filepath.Join(socketDir, "server.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ca, err := os.ReadFile(filepath.Join(socketDir, "ca.crt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(ca) {
+		t.Fatal("could not load configuration CA")
+	}
+	listener, err := tls.Listen("unix", filepath.Join(socketDir, filepath.Base(nginx.ConfigurationHTTPSocket)), &tls.Config{
+		Certificates: []tls.Certificate{cert}, ClientCAs: roots, ClientAuth: tls.RequireAndVerifyClientCert, MinVersion: tls.VersionTLS13,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return listener, nginx.NewConfigurationClient(socketDir)
+}
 
-	streamListener, err := tryListen("tcp", fmt.Sprintf(":%v", nginx.StreamPort))
-	if err != nil {
-		t.Fatalf("creating tcp listener: %s", err)
+func TestConfigurationListeners(t *testing.T) {
+	cfg := []byte("listen unix:" + nginx.ConfigurationHTTPSocket + " ssl;\nlisten unix:" + nginx.ConfigurationStreamSocket + " ssl;")
+	if err := checkConfigurationListeners(cfg); err != nil {
+		t.Fatal(err)
 	}
-	defer streamListener.Close()
+	for _, invalid := range [][]byte{
+		nil,
+		[]byte("listen unix:" + nginx.ConfigurationHTTPSocket + " ssl;"),
+		[]byte("listen unix:" + nginx.ConfigurationHTTPSocket + ";"),
+	} {
+		if err := checkConfigurationListeners(invalid); err == nil {
+			t.Fatal("accepted a template without both private configuration listeners")
+		}
+	}
+}
+
+func TestConfigureDynamically(t *testing.T) {
+	listener, client := newConfigurationTestListener(t)
 
 	endpointStats := map[string]int{"/configuration/backends": 0, "/configuration/general": 0, "/configuration/servers": 0}
 	resetEndpointStats := func() {
@@ -135,11 +179,12 @@ func TestConfigureDynamically(t *testing.T) {
 	}
 
 	n := &NGINXController{
-		runningConfig: &ingress.Configuration{},
-		cfg:           &Configuration{},
+		runningConfig:       &ingress.Configuration{},
+		configurationClient: client,
+		cfg:                 &Configuration{},
 	}
 
-	err = n.configureDynamically(commonConfig)
+	err := n.configureDynamically(commonConfig)
 	if err != nil {
 		t.Errorf("unexpected error posting dynamic configuration: %v", err)
 	}
@@ -187,17 +232,7 @@ func TestConfigureDynamically(t *testing.T) {
 }
 
 func TestConfigureCertificates(t *testing.T) {
-	listener, err := tryListen("tcp", fmt.Sprintf(":%v", nginx.StatusPort))
-	if err != nil {
-		t.Fatalf("creating tcp listener: %s", err)
-	}
-	defer listener.Close()
-
-	streamListener, err := tryListen("tcp", fmt.Sprintf(":%v", nginx.StreamPort))
-	if err != nil {
-		t.Fatalf("creating tcp listener: %s", err)
-	}
-	defer streamListener.Close()
+	listener, client := newConfigurationTestListener(t)
 
 	servers := []*ingress.Server{
 		{
@@ -228,8 +263,7 @@ func TestConfigureCertificates(t *testing.T) {
 					t.Fatal(err)
 				}
 				var conf sslConfiguration
-				err = jsoniter.ConfigCompatibleWithStandardLibrary.Unmarshal(b, &conf)
-				if err != nil {
+				if err := jsoniter.ConfigCompatibleWithStandardLibrary.Unmarshal(b, &conf); err != nil {
 					t.Fatal(err)
 				}
 
@@ -254,7 +288,8 @@ func TestConfigureCertificates(t *testing.T) {
 	defer server.Close()
 	server.Start()
 
-	err = configureCertificates(servers)
+	n := &NGINXController{configurationClient: client}
+	err := n.configureCertificates(servers)
 	if err != nil {
 		t.Errorf("unexpected error posting dynamic certificate configuration: %v", err)
 	}
