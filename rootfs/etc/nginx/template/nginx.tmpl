@@ -723,7 +723,9 @@ http {
         ssl_certificate_key {{ configurationSocketDir }}/server.key;
         ssl_client_certificate {{ configurationSocketDir }}/ca.crt;
         ssl_verify_client on;
+        {{- if $cfg.SSLSessionCache }}
         ssl_session_cache off;
+        {{- end }}
         ssl_session_tickets off;
         {{- range $errCode := $cfg.CustomHTTPErrors }}
         error_page {{ $errCode }} = @configuration_error;
@@ -804,7 +806,9 @@ stream {
         ssl_certificate_key {{ configurationSocketDir }}/server.key;
         ssl_client_certificate {{ configurationSocketDir }}/ca.crt;
         ssl_verify_client on;
+        {{- if $cfg.SSLSessionCache }}
         ssl_session_cache off;
+        {{- end }}
         ssl_session_tickets off;
         access_log off;
         content_by_lua_file /etc/nginx/lua/nginx/ngx_conf_content_tcp_udp.lua;

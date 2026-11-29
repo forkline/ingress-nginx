@@ -73,6 +73,18 @@ func TestCustomErrorsDoNotRoutePrivateConfiguration(t *testing.T) {
 	assert.Contains(t, rendered, "location @configuration_error {\n\t\t\treturn 403;\n\t\t}")
 }
 
+func TestPrivateConfigurationSessionCache(t *testing.T) {
+	cfg := config.NewDefault()
+	cfg.SSLSessionCache = false
+	rendered := mustRenderTemplate(t, &config.TemplateConfig{Cfg: cfg})
+	assert.NotContains(t, rendered, "ssl_session_cache")
+
+	cfg.SSLSessionCache = true
+	rendered = mustRenderTemplate(t, &config.TemplateConfig{Cfg: cfg})
+	assert.Contains(t, rendered, "ssl_session_cache shared:SSL:")
+	assert.Contains(t, rendered, "ssl_session_cache off;")
+}
+
 func TestGoldenTemplates(t *testing.T) {
 	pathPrefix := networking.PathTypePrefix
 	pathExact := networking.PathTypeExact
