@@ -4,6 +4,26 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [v2026.11.29](https://github.com/forkline/ingress-nginx/tree/v2026.11.29) - 2026-11-29
+
+### Fixed
+
+- Authenticate internal configuration over mTLS Unix sockets (GHSA-6jvq-g3rh-vrh3) (security)([18cba22](https://github.com/forkline/ingress-nginx/commit/18cba2211ea6352c0f15a0b59209ac9166deb798))
+
+- Include advisory merges in generated changelogs (release)([c557e6d](https://github.com/forkline/ingress-nginx/commit/c557e6d6bfdcb358cf6d7aba62b76452d70ddd0b))
+
+- Honor ssl-session-cache disable on private listeners (template)([ad742b9](https://github.com/forkline/ingress-nginx/commit/ad742b9e168a5e22d47895c6bd4a1a98558e6deb))
+
+- Avoid shadowing the stream acknowledgement error (lua)([09e677d](https://github.com/forkline/ingress-nginx/commit/09e677dad516783ffaab6ddb1bf69851c5a43283))
+
+### Build
+
+- Update google.golang.org/grpc/examples digest (3 updates)
+
+- Update go modules (deps)([71db123](https://github.com/forkline/ingress-nginx/commit/71db1235cf25d65678a2a745d74d47aadce3dc25))
+
+- Update dependency kubernetes/kubernetes to v1.37.3 (deps)([b577480](https://github.com/forkline/ingress-nginx/commit/b577480a0394cd658179401090a38b08b833fe79))
+
 ## [v2026.11.23](https://github.com/forkline/ingress-nginx/tree/v2026.11.23) - 2026-11-23
 
 ### Build
