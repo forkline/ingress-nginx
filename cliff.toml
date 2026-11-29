@@ -30,6 +30,7 @@ conventional_commits = true
 filter_unconventional = false
 split_commits = false
 commit_preprocessors = [
+    { pattern = "(?s)^Merge commit from fork\\r?\\n(?:\\r?\\n)?\\* (fix\\(security\\): [^\\r\\n]+).*", replace = "$1" },
     { pattern = "^release\\(release\\): prepare ", replace = "release: prepare" },
     { pattern = "^release: prepare v[0-9]+.*", skip = true },
     { pattern = "(?s)\\n\\n.*", replace = "" },
