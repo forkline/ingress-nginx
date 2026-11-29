@@ -64,9 +64,9 @@ function _M.call()
     return
   end
 
-  local sent, err = sock:send("OK\n")
+  local sent, send_err = sock:send("OK\n")
   if not sent then
-    ngx.log(ngx.ERR, "failed to acknowledge stream configuration: ", err)
+    ngx.log(ngx.ERR, "failed to acknowledge stream configuration: ", send_err)
   end
 end
 
