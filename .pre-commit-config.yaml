@@ -39,7 +39,7 @@ repos:
         stages: [commit-msg]
         additional_dependencies: ['@commitlint/config-conventional']
   - repo: https://github.com/norwoodj/helm-docs
-    rev: v1.15.0
+    rev: v1.15.1
     hooks:
       - id: helm-docs
         args: ['--chart-search-root=charts']
