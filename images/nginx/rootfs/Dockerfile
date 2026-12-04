@@ -52,7 +52,7 @@ RUN apk update \
   tzdata \
   grpc-cpp \
   libprotobuf \
-  abseil-cpp-crc-cpu-detect \
+  abseil-cpp-base-cpu-detect \
   abseil-cpp-vlog-config-internal \
   wget \
   && ln -s /usr/local/nginx/sbin/nginx /sbin/nginx \
