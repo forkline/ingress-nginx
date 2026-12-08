@@ -4,7 +4,7 @@ go 1.26.1
 
 require (
 	google.golang.org/grpc v1.85.0
-	google.golang.org/grpc/examples v0.0.0-20261204114013-12f41e017d38
+	google.golang.org/grpc/examples v0.0.0-20261208062346-af0b8325be42
 )
 
 require (
