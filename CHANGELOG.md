@@ -4,6 +4,30 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [v2026.12.9](https://github.com/forkline/ingress-nginx/tree/v2026.12.9) - 2026-12-09
+
+### Chore
+
+- Update pre-commit hook norwoodj/helm-docs (v1.15.0 → v1.15.1)
+
+### Build
+
+- Update google.golang.org/grpc/examples digest (3 updates)
+
+- Update module github.com/onsi/ginkgo/v2 to v2.35.0 (deps)([6cb5841](https://github.com/forkline/ingress-nginx/commit/6cb5841f0bd595df88ec91c6676e04ec330951e7))
+
+- Update alpine Docker tag to v3.25.0 (deps)([affe009](https://github.com/forkline/ingress-nginx/commit/affe0090993e88c014ec0c245f276de2a8d67fd3))
+
+- Update go modules (3 updates)
+
+- Update module golang.org/x/crypto to v0.60.0 (deps)([92bbcef](https://github.com/forkline/ingress-nginx/commit/92bbcefec7dc714445db091637b532ddb08a3fb5))
+
+- Update dependency helm to v4.3.3 (deps)([af3c2e1](https://github.com/forkline/ingress-nginx/commit/af3c2e15650495aade80890c47b17ffc68df7759))
+
+- Update dependency kubernetes/kubernetes to v1.37.4 (deps)([834aefe](https://github.com/forkline/ingress-nginx/commit/834aefe9882cda80ceeeb4378e9e50886b8ed2bb))
+
+- Update dependency nginx/nginx to v1.31.11 (deps)([1eed0e7](https://github.com/forkline/ingress-nginx/commit/1eed0e7c29781d7eb52b0f1c80da2e7896ce44b5))
+
 ## [v2026.11.29](https://github.com/forkline/ingress-nginx/tree/v2026.11.29) - 2026-11-29
 
 ### Fixed
