@@ -45,7 +45,8 @@ This script will:
 3. Update the TAG file
 4. Update Chart.yaml (appVersion and version)
 5. Generate CHANGELOG with git-cliff
-6. Create a release commit
+6. Regenerate the `artifacthub.io/changes` annotation in Chart.yaml from the new CHANGELOG section
+7. Create a release commit
 
 ### Manual Release Process
 
@@ -88,15 +89,21 @@ The `update-version` Makefile target updates:
 Changelogs are generated using [git-cliff](https://github.com/orhun/git-cliff) with conventional commits:
 
 - `cliff.toml` - Main CHANGELOG generation
-- `.ci/cliff-chart.toml` - Helm chart Artifact Hub annotations
+- `.ci/generate-chart-annotations.py` - Helm chart Artifact Hub annotations
 
 ### Chart Annotations
 
-For Helm chart releases, chart-specific changes can be generated:
+The `artifacthub.io/changes` annotation in `charts/ingress-nginx/Chart.yaml` is
+regenerated automatically by `.ci/release.sh` after the CHANGELOG is generated.
+`.ci/generate-chart-annotations.py` reads the newest release section of
+`CHANGELOG.md`, rewrites key dependency updates (NGINX, Kubernetes client,
+Alpine base image, Helm) into user-facing entries and drops Go module internal
+noise (module bumps and digests), then replaces the annotation block.
+
+It can also be run manually:
 
 ```bash
-# Generate Artifact Hub changes annotation
-git-cliff --config .ci/cliff-chart.toml --strip all v2026.4.3..HEAD
+python3 .ci/generate-chart-annotations.py CHANGELOG.md charts/ingress-nginx/Chart.yaml
 ```
 
 ## Release Checklist
