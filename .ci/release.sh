@@ -91,6 +91,9 @@ make update-changelog
 echo "Squashing repetitive changelog entries..."
 python3 .ci/squash-changelog.py
 
+echo "Updating chart artifacthub.io/changes annotation..."
+python3 .ci/generate-chart-annotations.py CHANGELOG.md charts/ingress-nginx/Chart.yaml
+
 echo "Running helm-docs to update chart README..."
 helm-docs --chart-search-root charts
 
