@@ -73,6 +73,24 @@ See [Customizing the Chart Before Installing](https://helm.sh/docs/intro/using_h
 helm show values oci://ghcr.io/forkline/helm-charts/ingress-nginx
 ```
 
+### Image digest pinning
+
+Published OCI charts pin the controller, chroot controller, webhook certgen and
+optional default backend images by SHA256 digest. The source chart leaves
+digests empty until release images have been published. The tag is retained for
+readability; Kubernetes uses the digest when both are supplied.
+
+When overriding an image tag or repository, set the corresponding digest to
+the new image's digest or explicitly set it to `""` for tag-only pulls.
+For chroot deployments use `controller.image.digestChroot`. For upgrades,
+avoid carrying old pins forward with `--reuse-values`.
+
+The optional default backend uses the upstream `registry.k8s.io/defaultbackend-amd64:1.5`
+image (amd64 only), because Forkline does not publish this legacy image.
+Set `defaultBackend.image.registry`, `image`, `tag` and `digest` as appropriate
+for a custom backend or other architecture. Set the registry to an empty string
+to inherit the global registry. This does not affect the controller's built-in backend.
+
 ### PodDisruptionBudget
 
 Note that the PodDisruptionBudget resource will only be defined if the replicaCount is greater than one,
@@ -276,6 +294,7 @@ metadata:
 | controller.admissionWebhooks.namespaceSelector | object | `{}` |  |
 | controller.admissionWebhooks.objectSelector | object | `{}` |  |
 | controller.admissionWebhooks.patch.enabled | bool | `true` |  |
+| controller.admissionWebhooks.patch.image.digest | string | `""` | SHA256 digest, populated automatically in published OCI charts. Clear when using a custom image. |
 | controller.admissionWebhooks.patch.image.image | string | `"ingress-nginx/kube-webhook-certgen"` |  |
 | controller.admissionWebhooks.patch.image.pullPolicy | string | `"IfNotPresent"` |  |
 | controller.admissionWebhooks.patch.image.tag | string | `"2026.12.9"` |  |
@@ -349,6 +368,8 @@ metadata:
 | controller.hostname | object | `{}` | Optionally customize the pod hostname. |
 | controller.image.allowPrivilegeEscalation | bool | `false` |  |
 | controller.image.chroot | bool | `false` |  |
+| controller.image.digest | string | `""` | SHA256 digest, populated automatically in published OCI charts. Clear when using a custom image. |
+| controller.image.digestChroot | string | `""` | SHA256 digest for the chroot controller variant. |
 | controller.image.image | string | `"ingress-nginx/controller"` |  |
 | controller.image.pullPolicy | string | `"IfNotPresent"` |  |
 | controller.image.readOnlyRootFilesystem | bool | `false` |  |
@@ -526,14 +547,16 @@ metadata:
 | defaultBackend.extraVolumeMounts | list | `[]` |  |
 | defaultBackend.extraVolumes | list | `[]` |  |
 | defaultBackend.image.allowPrivilegeEscalation | bool | `false` |  |
+| defaultBackend.image.digest | string | `""` | SHA256 digest, populated automatically in published OCI charts. Clear when using a custom image. |
 | defaultBackend.image.image | string | `"defaultbackend-amd64"` |  |
 | defaultBackend.image.pullPolicy | string | `"IfNotPresent"` |  |
 | defaultBackend.image.readOnlyRootFilesystem | bool | `true` |  |
+| defaultBackend.image.registry | string | `"registry.k8s.io"` | Optional upstream default backend registry (not built by Forkline). |
 | defaultBackend.image.runAsGroup | int | `65534` |  |
 | defaultBackend.image.runAsNonRoot | bool | `true` |  |
 | defaultBackend.image.runAsUser | int | `65534` |  |
 | defaultBackend.image.seccompProfile.type | string | `"RuntimeDefault"` |  |
-| defaultBackend.image.tag | string | `"2026.12.9"` |  |
+| defaultBackend.image.tag | string | `"1.5"` |  |
 | defaultBackend.labels | object | `{}` | Labels to be added to the default backend resources |
 | defaultBackend.livenessProbe.failureThreshold | int | `3` |  |
 | defaultBackend.livenessProbe.initialDelaySeconds | int | `30` |  |

@@ -248,12 +248,15 @@ show-version:
 BUILDER ?= ingress-nginx
 PLATFORMS ?= amd64 arm64
 BUILDX_PLATFORMS ?= linux/amd64,linux/arm64
+PUBLISH_CONTROLLER ?= true
+PUBLISH_CONTROLLER_CHROOT ?= true
 
 .PHONY: release # Build a multi-arch docker image
 release: builder clean
 	echo "Building binaries..."
 	$(foreach PLATFORM,$(PLATFORMS), echo -n "$(PLATFORM)..."; ARCH=$(PLATFORM) make build;)
 
+ifneq ($(PUBLISH_CONTROLLER),false)
 	echo "Building and pushing ingress-nginx image...$(BUILDX_PLATFORMS)"
 
 	docker buildx build \
@@ -268,7 +271,9 @@ release: builder clean
 		--build-arg COMMIT_SHA="$(COMMIT_SHA)" \
 		--build-arg BUILD_ID="$(BUILD_ID)" \
 		-t $(REGISTRY)/controller:$(TAG) rootfs
+endif
 
+ifneq ($(PUBLISH_CONTROLLER_CHROOT),false)
 	docker buildx build \
 		--no-cache \
 		$(MAC_DOCKER_FLAGS) \
@@ -281,6 +286,7 @@ release: builder clean
 		--build-arg COMMIT_SHA="$(COMMIT_SHA)" \
 		--build-arg BUILD_ID="$(BUILD_ID)" \
 		-t $(REGISTRY)/controller-chroot:$(TAG) rootfs -f rootfs/Dockerfile-chroot
+endif
 
 .PHONY: build-docs
 build-docs:
@@ -293,8 +299,8 @@ update-version: ## Update version in all relevant files
 	echo "Updating version to $$VERSION..."; \
 	sed -i -E "s/^(appVersion: ).*/\1$$VERSION/" charts/ingress-nginx/Chart.yaml; \
 	sed -i -E "s/^(version: ).*/\1$$VERSION/" charts/ingress-nginx/Chart.yaml; \
-	sed -i -E 's|^(\s+tag: ")[0-9][^"]*(")|\1'"$$VERSION"'\2|' charts/ingress-nginx/values.yaml; \
-	sed -i -E 's|^(\s+tag: )[0-9].*$$|\1'"$$VERSION"'|' charts/ingress-nginx/values.yaml; \
+	sed -i -E 's|^(\s+tag: ")[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,2}(-[0-9]+)?(")|\1'"$$VERSION"'\3|' charts/ingress-nginx/values.yaml; \
+	sed -i -E 's|^(\s+tag: )[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,2}(-[0-9]+)?$$|\1'"$$VERSION"'|' charts/ingress-nginx/values.yaml; \
 	echo "Version updated to $$VERSION in TAG, Chart.yaml, values.yaml"
 
 .PHONY: update-changelog

@@ -4,18 +4,25 @@ name: Helm
 "on":
   push:
     branches: [main]
-    tags:
-      - 'v*'
     paths:
       - 'charts/**'
       - '.ct.yaml'
+      - 'Makefile'
       - '.github/workflows/helm.yml'
+      - '.ci/pin-chart-images.sh'
+      - '.ci/test-pin-chart-images.sh'
+      - '.ci/release-image-needed.sh'
+  workflow_call:
   pull_request:
     branches: [main]
     paths:
       - 'charts/**'
       - '.ct.yaml'
+      - 'Makefile'
       - '.github/workflows/helm.yml'
+      - '.ci/pin-chart-images.sh'
+      - '.ci/test-pin-chart-images.sh'
+      - '.ci/release-image-needed.sh'
 
 permissions:
   contents: read
@@ -84,6 +91,9 @@ jobs:
       - name: Run helm unit tests
         run: make helm-test
 
+      - name: Test release digest pinning
+        run: bash .ci/test-pin-chart-images.sh
+
   release:
     name: Publish OCI chart
     runs-on: ubuntu-latest
@@ -105,6 +115,18 @@ jobs:
           registry: ghcr.io
           username: ${{ github.repository_owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Set up Helm Docs
+        uses: gabe565/setup-helm-docs-action@v1.0.4
+
+      - name: Pin released image digests
+        run: |
+          bash .ci/pin-chart-images.sh charts/ingress-nginx "${GITHUB_REF_NAME#v}"
+          helm-docs --chart-search-root charts
+          helm lint charts/ingress-nginx
 
       - name: Package chart
         run: helm package charts/ingress-nginx --destination .dist
