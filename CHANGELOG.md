@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [v2026.12.10](https://github.com/forkline/ingress-nginx/tree/v2026.12.10) - 2026-12-10
+
+### Fixed
+
+- Restore Windows kubectl plugin cross-compilation([6360b77](https://github.com/forkline/ingress-nginx/commit/6360b778defa1e1f409576ce83f6659b743c3289))
+
+- Pin release images by SHA256 digest (helm)([b2c1cc0](https://github.com/forkline/ingress-nginx/commit/b2c1cc010ad336b3c353cd767ff1c01bf094889f))
+
+### Build
+
+- Update google.golang.org/grpc/examples digest to 973d5ac (deps)([ea5e534](https://github.com/forkline/ingress-nginx/commit/ea5e534247fc29b77c36f7edfd096010e236c5f0))
+
 ## [v2026.12.9](https://github.com/forkline/ingress-nginx/tree/v2026.12.9) - 2026-12-09
 
 ### Chore
