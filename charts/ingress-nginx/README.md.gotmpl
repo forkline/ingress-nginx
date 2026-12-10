@@ -70,6 +70,24 @@ See [Customizing the Chart Before Installing](https://helm.sh/docs/intro/using_h
 helm show values oci://ghcr.io/forkline/helm-charts/ingress-nginx
 ```
 
+### Image digest pinning
+
+Published OCI charts pin the controller, chroot controller, webhook certgen and
+optional default backend images by SHA256 digest. The source chart leaves
+digests empty until release images have been published. The tag is retained for
+readability; Kubernetes uses the digest when both are supplied.
+
+When overriding an image tag or repository, set the corresponding digest to
+the new image's digest or explicitly set it to `""` for tag-only pulls.
+For chroot deployments use `controller.image.digestChroot`. For upgrades,
+avoid carrying old pins forward with `--reuse-values`.
+
+The optional default backend uses the upstream `registry.k8s.io/defaultbackend-amd64:1.5`
+image (amd64 only), because Forkline does not publish this legacy image.
+Set `defaultBackend.image.registry`, `image`, `tag` and `digest` as appropriate
+for a custom backend or other architecture. Set the registry to an empty string
+to inherit the global registry. This does not affect the controller's built-in backend.
+
 ### PodDisruptionBudget
 
 Note that the PodDisruptionBudget resource will only be defined if the replicaCount is greater than one,

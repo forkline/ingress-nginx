@@ -79,7 +79,9 @@ image: clean-image ## Build image for a particular arch.
 		--build-arg COMMIT_SHA="$(COMMIT_SHA)" \
 		--build-arg BUILD_ID="$(BUILD_ID)" \
 		-t $(REGISTRY)/controller:$(TAG) rootfs
+endif
 
+ifneq ($(PUBLISH_CONTROLLER_CHROOT),false)
 .PHONY: gosec
 gosec:
 	docker run --rm -it -w /source/ -v "$(pwd)"/:/source securego/gosec:2.11.0 -exclude=G109,G601,G104,G204,G304,G306,G307 -tests=false -exclude-dir=test -exclude-dir=images/  -exclude-dir=docs/ /source/...
@@ -248,12 +250,15 @@ show-version:
 BUILDER ?= ingress-nginx
 PLATFORMS ?= amd64 arm64
 BUILDX_PLATFORMS ?= linux/amd64,linux/arm64
+PUBLISH_CONTROLLER ?= true
+PUBLISH_CONTROLLER_CHROOT ?= true
 
 .PHONY: release # Build a multi-arch docker image
 release: builder clean
 	echo "Building binaries..."
 	$(foreach PLATFORM,$(PLATFORMS), echo -n "$(PLATFORM)..."; ARCH=$(PLATFORM) make build;)
 
+ifneq ($(PUBLISH_CONTROLLER),false)
 	echo "Building and pushing ingress-nginx image...$(BUILDX_PLATFORMS)"
 
 	docker buildx build \
@@ -281,6 +286,7 @@ release: builder clean
 		--build-arg COMMIT_SHA="$(COMMIT_SHA)" \
 		--build-arg BUILD_ID="$(BUILD_ID)" \
 		-t $(REGISTRY)/controller-chroot:$(TAG) rootfs -f rootfs/Dockerfile-chroot
+endif
 
 .PHONY: build-docs
 build-docs:
@@ -293,8 +299,8 @@ update-version: ## Update version in all relevant files
 	echo "Updating version to $$VERSION..."; \
 	sed -i -E "s/^(appVersion: ).*/\1$$VERSION/" charts/ingress-nginx/Chart.yaml; \
 	sed -i -E "s/^(version: ).*/\1$$VERSION/" charts/ingress-nginx/Chart.yaml; \
-	sed -i -E 's|^(\s+tag: ")[0-9][^"]*(")|\1'"$$VERSION"'\2|' charts/ingress-nginx/values.yaml; \
-	sed -i -E 's|^(\s+tag: )[0-9].*$$|\1'"$$VERSION"'|' charts/ingress-nginx/values.yaml; \
+	sed -i -E 's|^(\s+tag: ")[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,2}(-[0-9]+)?(")|\1'"$$VERSION"'\3|' charts/ingress-nginx/values.yaml; \
+	sed -i -E 's|^(\s+tag: )[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,2}(-[0-9]+)?$|\1'"$$VERSION"'|' charts/ingress-nginx/values.yaml; \
 	echo "Version updated to $$VERSION in TAG, Chart.yaml, values.yaml"
 
 .PHONY: update-changelog

@@ -74,9 +74,19 @@ After pushing to `main`:
 1. **Auto-tag workflow** automatically creates a GPG-signed tag
 2. **Release workflow** builds and publishes:
    - Docker images (controller, nginx, kube-webhook-certgen)
-   - Helm chart (OCI to ghcr.io)
+   - Helm chart (OCI to ghcr.io), after the image publication job succeeds
    - kubectl plugin binaries
    - GitHub release with changelog
+
+### Image digest pinning
+
+The Helm publication job runs only after the release images have been pushed.
+It resolves and validates registry digests (multi-platform indexes for
+the Forkline images) and inserts them into the packaged chart. The optional
+default backend uses the upstream amd64 image and is pinned as well.
+Source values stay empty so a version bump cannot retain a previous release's
+digests. Published image tags are reused on retries; registry errors other than
+a missing image fail the job rather than triggering an overwrite.
 
 ## Version Updates
 
