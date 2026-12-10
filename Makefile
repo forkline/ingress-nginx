@@ -300,7 +300,7 @@ update-version: ## Update version in all relevant files
 	sed -i -E "s/^(appVersion: ).*/\1$$VERSION/" charts/ingress-nginx/Chart.yaml; \
 	sed -i -E "s/^(version: ).*/\1$$VERSION/" charts/ingress-nginx/Chart.yaml; \
 	sed -i -E 's|^(\s+tag: ")[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,2}(-[0-9]+)?(")|\1'"$$VERSION"'\3|' charts/ingress-nginx/values.yaml; \
-	sed -i -E 's|^(\s+tag: )[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,2}(-[0-9]+)?$|\1'"$$VERSION"'|' charts/ingress-nginx/values.yaml; \
+	sed -i -E 's|^(\s+tag: )[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,2}(-[0-9]+)?$$|\1'"$$VERSION"'|' charts/ingress-nginx/values.yaml; \
 	echo "Version updated to $$VERSION in TAG, Chart.yaml, values.yaml"
 
 .PHONY: update-changelog
