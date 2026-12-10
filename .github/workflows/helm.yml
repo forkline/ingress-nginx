@@ -7,6 +7,7 @@ name: Helm
     paths:
       - 'charts/**'
       - '.ct.yaml'
+      - 'Makefile'
       - '.github/workflows/helm.yml'
       - '.ci/pin-chart-images.sh'
       - '.ci/test-pin-chart-images.sh'
@@ -17,6 +18,7 @@ name: Helm
     paths:
       - 'charts/**'
       - '.ct.yaml'
+      - 'Makefile'
       - '.github/workflows/helm.yml'
       - '.ci/pin-chart-images.sh'
       - '.ci/test-pin-chart-images.sh'

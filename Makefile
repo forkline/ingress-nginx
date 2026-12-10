@@ -79,9 +79,7 @@ image: clean-image ## Build image for a particular arch.
 		--build-arg COMMIT_SHA="$(COMMIT_SHA)" \
 		--build-arg BUILD_ID="$(BUILD_ID)" \
 		-t $(REGISTRY)/controller:$(TAG) rootfs
-endif
 
-ifneq ($(PUBLISH_CONTROLLER_CHROOT),false)
 .PHONY: gosec
 gosec:
 	docker run --rm -it -w /source/ -v "$(pwd)"/:/source securego/gosec:2.11.0 -exclude=G109,G601,G104,G204,G304,G306,G307 -tests=false -exclude-dir=test -exclude-dir=images/  -exclude-dir=docs/ /source/...
@@ -273,7 +271,9 @@ ifneq ($(PUBLISH_CONTROLLER),false)
 		--build-arg COMMIT_SHA="$(COMMIT_SHA)" \
 		--build-arg BUILD_ID="$(BUILD_ID)" \
 		-t $(REGISTRY)/controller:$(TAG) rootfs
+endif
 
+ifneq ($(PUBLISH_CONTROLLER_CHROOT),false)
 	docker buildx build \
 		--no-cache \
 		$(MAC_DOCKER_FLAGS) \
