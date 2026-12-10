@@ -36,6 +36,7 @@ jobs:
               - 'GOLANG_VERSION'
               - '.golangci.yml'
               - '.github/workflows/go.yml'
+              - '.goreleaser.yaml'
 
   test:
     name: Unit tests
@@ -209,6 +210,12 @@ jobs:
         run: |
           mkdir -p "rootfs/bin/${ARCH}"
           bash ./build/build.sh
+
+      - name: Cross-build kubectl plugin release targets
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          version: "~> v2"
+          args: build --snapshot --clean
 
   verify-docs:
     name: Verify generated docs
