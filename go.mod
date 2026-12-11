@@ -1,6 +1,6 @@
 module k8s.io/ingress-nginx
 
-go 1.26.11
+go 1.26.12
 
 require (
 	dario.cat/mergo v1.0.2
