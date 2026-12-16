@@ -31,6 +31,7 @@ jobs:
     outputs:
       e2e: ${{ steps.filter.outputs.e2e }}
       nginx: ${{ steps.filter.outputs.nginx }}
+      builder: ${{ steps.filter.outputs.builder }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -54,12 +55,20 @@ jobs:
               - 'build/**'
               - 'images/kube-webhook-certgen/**'
               - '.ci/test-load-kind-image.sh'
+              - '.ci/test-make-architecture.sh'
+              - '.ci/verify-go-builder.sh'
               - '.ci/prepare-nginx-base-image.sh'
               - '.ci/test-prepare-nginx-base-image.sh'
               - '.github/workflows/e2e.yml'
               - '.github/workflows/docker_images.yml'
             nginx:
               - 'images/nginx/**'
+            builder:
+              - 'GOLANG_VERSION'
+              - 'Makefile'
+              - '.ci/verify-go-builder.sh'
+              - '.github/workflows/e2e.yml'
+              - '.github/workflows/docker_images.yml'
 
   build:
     name: Build test images
@@ -78,6 +87,9 @@ jobs:
 
       - name: Test platform-aware Kind image loading
         run: bash .ci/test-load-kind-image.sh
+
+      - name: Test Make targets without a Go toolchain
+        run: bash .ci/test-make-architecture.sh
 
       - name: Verify NGINX base version
         shell: bash
@@ -108,7 +120,9 @@ jobs:
         uses: docker/setup-buildx-action@v4
 
       - name: Verify local Go builder image without pulling layers
-        run: docker buildx imagetools inspect "$(make -s ARCH=amd64 show-go-build-image)" >/dev/null
+        if: needs.changes.outputs.builder == 'true' || github.event_name == 'workflow_dispatch'
+        timeout-minutes: 3
+        run: bash .ci/verify-go-builder.sh
 
       - name: Prepare kubectl
         run: |
@@ -204,6 +218,7 @@ jobs:
 
       - name: Run chart tests
         env:
+          ARCH: amd64
           K8S_VERSION: v1.35.1
           SKIP_IMAGE_CREATION: true
         run: |
@@ -245,6 +260,7 @@ jobs:
 
       - name: Run e2e tests
         env:
+          ARCH: amd64
           K8S_VERSION: v1.35.1
           SKIP_CLUSTER_CREATION: false
           SKIP_INGRESS_IMAGE_CREATION: true
@@ -316,6 +332,7 @@ jobs:
 
       - name: Run chroot e2e tests
         env:
+          ARCH: amd64
           K8S_VERSION: v1.35.1
           IS_CHROOT: true
           SKIP_CLUSTER_CREATION: false

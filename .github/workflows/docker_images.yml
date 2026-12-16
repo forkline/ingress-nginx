@@ -68,8 +68,8 @@ jobs:
 
       - name: Verify Go builder image before expensive builds
         if: steps.existing.outputs.controller == 'true' || steps.existing.outputs.controller-chroot == 'true'
-        run: |
-          docker buildx imagetools inspect "$(make -s ARCH=amd64 show-go-build-image)" >/dev/null
+        timeout-minutes: 3
+        run: bash .ci/verify-go-builder.sh
 
       - name: Read Go version
         if: steps.existing.outputs.controller == 'true' || steps.existing.outputs.controller-chroot == 'true'

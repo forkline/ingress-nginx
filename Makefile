@@ -59,10 +59,12 @@ BUILD_ID ?= "UNSET"
 
 PKG = k8s.io/ingress-nginx
 
-HOST_ARCH = $(shell which go >/dev/null 2>&1 && go env GOARCH)
+# Image-only targets must not require Go or trigger automatic toolchain downloads.
+# Resolve the host architecture once, independently of the installed Go version.
+HOST_ARCH := $(shell uname -m | sed -e 's/^x86_64$/amd64/' -e 's/^aarch64$/arm64/' -e 's/^i[3-6]86$/386/' -e 's/^armv[5-8]l$/arm/' -e 's/^riscv64gc$/riscv64/')
 ARCH ?= $(HOST_ARCH)
 ifeq ($(ARCH),)
-    $(error mandatory variable ARCH is empty, either set it when calling the command or make sure 'go env GOARCH' works)
+    $(error mandatory variable ARCH is empty; set ARCH explicitly)
 endif
 
 ifneq ($(PLATFORM),)
