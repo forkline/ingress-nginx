@@ -165,7 +165,7 @@ jobs:
             make image-chroot
             images+=(ingress-controller/controller-chroot:1.0.0-dev)
           fi
-          docker save --platform linux/amd64 "${images[@]}" | gzip -1 > docker.tar.gz
+          docker save --platform linux/amd64 "${images[@]}" | gzip > docker.tar.gz
 
       - name: Upload image cache
         uses: actions/upload-artifact@v7

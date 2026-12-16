@@ -195,8 +195,8 @@ kind-e2e-chart-tests: ## Run helm chart e2e tests
 
 .PHONY: e2e-test-binary
 e2e-test-binary:  ## Build the Linux test binary and matching Ginkgo CLI from go.mod.
-	CGO_ENABLED=0 GOOS=linux GOARCH=$(ARCH) go test -c -vet=off -o test/e2e/e2e.test ./test/e2e
-	CGO_ENABLED=0 GOOS=linux GOARCH=$(ARCH) go build -mod=mod -o test/e2e-image/ginkgo github.com/onsi/ginkgo/v2/ginkgo
+	CGO_ENABLED=0 GOOS=linux GOARCH=$(ARCH) go test -c -vet=off -trimpath -buildvcs=false -o test/e2e/e2e.test ./test/e2e
+	CGO_ENABLED=0 GOOS=linux GOARCH=$(ARCH) go build -mod=mod -trimpath -buildvcs=false -o test/e2e-image/ginkgo github.com/onsi/ginkgo/v2/ginkgo
 
 .PHONY: e2e-certgen-image
 e2e-certgen-image: ## Build the webhook image from this checkout for local tests (never push).

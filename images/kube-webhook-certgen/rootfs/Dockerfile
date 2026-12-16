@@ -16,15 +16,13 @@ ARG GOLANG_VERSION
 
 FROM --platform=$BUILDPLATFORM golang:${GOLANG_VERSION} AS builder
 
-ARG BUILDPLATFORM
-ARG TARGETARCH
-
-
 WORKDIR /workspace
 # Keep the module download layer reusable across source changes and exportable
 # via BuildKit's registry/GHA layer cache. Do not rewrite module metadata.
 COPY go.mod go.sum ./
 RUN go mod download
+# Declare target architecture only after downloading shared dependencies.
+ARG TARGETARCH
 COPY . .
 RUN --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} \
