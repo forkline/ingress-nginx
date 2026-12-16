@@ -129,8 +129,8 @@ jobs:
             image="$IMAGE_REGISTRY/$name:$VERSION"
             manifest=$(docker buildx imagetools inspect --raw "$image")
             for arch in $IMAGE_ARCHES; do
-              if ! jq -e --arg arch "$arch" \\
-                'any(.manifests[]?; .platform.os == "linux" and .platform.architecture == $arch)' \\
+              if ! jq -e --arg arch "$arch" \
+                'any(.manifests[]?; .platform.os == "linux" and .platform.architecture == $arch)' \
                 <<< "$manifest" >/dev/null; then
                 echo "::error::$image is missing linux/$arch"
                 exit 1
