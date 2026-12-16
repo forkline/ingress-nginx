@@ -69,7 +69,18 @@ jobs:
       - name: Verify Go builder image before expensive builds
         if: steps.existing.outputs.controller == 'true' || steps.existing.outputs.controller-chroot == 'true'
         run: |
-          docker buildx imagetools inspect "$(make -s show-go-build-image)" >/dev/null
+          docker buildx imagetools inspect "$(make -s ARCH=amd64 show-go-build-image)" >/dev/null
+
+      - name: Read Go version
+        if: steps.existing.outputs.controller == 'true' || steps.existing.outputs.controller-chroot == 'true'
+        run: echo "GOLANG_VERSION=$(cat GOLANG_VERSION)" >> "$GITHUB_ENV"
+
+      - name: Set up Go for native cross-compilation
+        if: steps.existing.outputs.controller == 'true' || steps.existing.outputs.controller-chroot == 'true'
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GOLANG_VERSION }}
+          cache-dependency-path: go.sum
 
       - name: Publish nginx base image
         if: steps.existing.outputs.controller == 'true' || steps.existing.outputs.controller-chroot == 'true'
@@ -110,11 +121,16 @@ jobs:
             REGISTRY="${{ env.IMAGE_REGISTRY }}" \
             BASE_IMAGE="${{ env.IMAGE_REGISTRY }}/nginx:${NGINX_VERSION}" \
             TAG="${VERSION}" \
+            RELEASE_BUILD_TARGET=build-native \
             release
 
       - name: Publish kube-webhook-certgen image
         if: steps.existing.outputs.kube-webhook-certgen == 'true'
         working-directory: images
+        env:
+          CACHE_FLAGS: >-
+            --cache-from type=gha,scope=certgen-release
+            --cache-to type=gha,mode=max,scope=certgen-release,ignore-error=true
         run: |
           make \
             PLATFORMS="${{ env.IMAGE_PLATFORMS }}" \

@@ -57,6 +57,7 @@ jobs:
               - '.ci/prepare-nginx-base-image.sh'
               - '.ci/test-prepare-nginx-base-image.sh'
               - '.github/workflows/e2e.yml'
+              - '.github/workflows/docker_images.yml'
             nginx:
               - 'images/nginx/**'
 
@@ -98,7 +99,7 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GOLANG_VERSION }}
-          check-latest: true
+          cache-dependency-path: go.sum
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4
@@ -106,8 +107,8 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
-      - name: Pull Go builder image
-        run: docker pull "$(make -s show-go-build-image)"
+      - name: Verify local Go builder image without pulling layers
+        run: docker buildx imagetools inspect "$(make -s ARCH=amd64 show-go-build-image)" >/dev/null
 
       - name: Prepare kubectl
         run: |
@@ -140,18 +141,31 @@ jobs:
           TAG: 1.0.0-dev
           ARCH: amd64
           REGISTRY: ingress-controller
+          NGINX_CHANGED: ${{ needs.changes.outputs.nginx }}
+          BUILD_CHROOT: ${{ github.event_name != 'pull_request' }}
+          CERTGEN_CACHE_FLAGS: >-
+            --cache-from type=gha,scope=certgen-e2e
+            --cache-to type=gha,mode=max,scope=certgen-e2e,ignore-error=true
         run: |
-          make build image image-chroot e2e-certgen-image
+          if [[ "$NGINX_CHANGED" == "true" ]]; then
+            export IMAGE_BUILD_FLAGS=--no-cache
+          fi
+          make build-native image e2e-certgen-image
           make -C test/e2e-image image
           CERTGEN_TAG=$(cat images/kube-webhook-certgen/TAG)
           TAGNGINX=$(cat images/nginx/TAG)
-          docker save --platform linux/amd64 \
-            nginx-ingress-controller:e2e \
-            ingress-controller/controller:1.0.0-dev \
-            ingress-controller/controller-chroot:1.0.0-dev \
-            ingress-nginx/nginx:${TAGNGINX} \
-            ghcr.io/forkline/ingress-nginx/kube-webhook-certgen:${CERTGEN_TAG} \
-            | gzip > docker.tar.gz
+          images=(
+            nginx-ingress-controller:e2e
+            ingress-controller/controller:1.0.0-dev
+            "ingress-nginx/nginx:${TAGNGINX}"
+            "ghcr.io/forkline/ingress-nginx/kube-webhook-certgen:${CERTGEN_TAG}"
+          )
+          # The chroot E2E job is not scheduled for pull requests.
+          if [[ "$BUILD_CHROOT" == "true" ]]; then
+            make image-chroot
+            images+=(ingress-controller/controller-chroot:1.0.0-dev)
+          fi
+          docker save --platform linux/amd64 "${images[@]}" | gzip -1 > docker.tar.gz
 
       - name: Upload image cache
         uses: actions/upload-artifact@v7
@@ -159,6 +173,8 @@ jobs:
           name: docker.tar.gz
           path: docker.tar.gz
           retention-days: 1
+          # The archive is already compressed; do not compress it twice.
+          compression-level: 0
 
   chart-test:
     name: Chart e2e

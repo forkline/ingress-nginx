@@ -78,7 +78,7 @@ fi
 
 if [ "${SKIP_IMAGE_CREATION:-false}" = "false" ]; then
   echo "[dev-env] building image"
-  make -C "${DIR}/../../" clean-image build image e2e-certgen-image
+  make -C "${DIR}/../../" build image e2e-certgen-image
 fi
 
 

@@ -21,8 +21,14 @@ ARG TARGETARCH
 
 
 WORKDIR /workspace
+# Keep the module download layer reusable across source changes and exportable
+# via BuildKit's registry/GHA layer cache. Do not rewrite module metadata.
+COPY go.mod go.sum ./
+RUN go mod download
 COPY . .
-RUN go mod tidy && CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -a -o kube-webhook-certgen main.go
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} \
+    go build -mod=readonly -trimpath -o kube-webhook-certgen main.go
 
 FROM gcr.io/distroless/static:nonroot
 ARG BUILDPLATFORM

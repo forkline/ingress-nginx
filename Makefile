@@ -34,10 +34,16 @@ TAG ?= $(shell cat TAG)
 # really old version
 GO_VERSION ?= $(shell cat GOLANG_VERSION)
 # The exact Go version is pinned above. Use its Alpine variant without pinning
-# an independently retired Alpine series; CI exercises this same build image.
+# an independently retired Alpine series. CI verifies the image is resolvable
+# and compiles natively with the same Go version and shared build script.
 GO_BUILD_IMAGE ?= golang:$(GO_VERSION)-alpine
 E2E_BASE_IMAGE ?= $(shell cat test/e2e-image/E2E_BASE_IMAGE)
 CERTGEN_IMAGE ?= ghcr.io/forkline/ingress-nginx/kube-webhook-certgen:$(shell cat images/kube-webhook-certgen/TAG)
+# Local/CI image builds reuse layers by default. Release builds explicitly
+# refresh OS packages and callers can opt out of caching for security changes.
+IMAGE_BUILD_FLAGS ?=
+CERTGEN_CACHE_FLAGS ?=
+RELEASE_BUILD_TARGET ?= build
 
 # e2e settings
 # Allow limiting the scope of the e2e tests. By default run everything
@@ -73,11 +79,11 @@ help:  ## Display this help
 	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z0-9_-]+:.*?##/ { printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
 
 .PHONY: image
-image: clean-image ## Build image for a particular arch.
+image: ## Build image for a particular arch.
 	echo "Building docker image ($(ARCH))..."
 	docker build \
-		${PLATFORM_FLAG} ${PLATFORM} \
-		--no-cache \
+		--platform $(if $(PLATFORM),$(PLATFORM),linux/$(ARCH)) \
+		$(IMAGE_BUILD_FLAGS) \
 		--build-arg BASE_IMAGE="$(BASE_IMAGE)" \
 		--build-arg VERSION="$(TAG)" \
 		--build-arg TARGETARCH="$(ARCH)" \
@@ -90,10 +96,11 @@ gosec:
 	docker run --rm -it -w /source/ -v "$(pwd)"/:/source securego/gosec:2.11.0 -exclude=G109,G601,G104,G204,G304,G306,G307 -tests=false -exclude-dir=test -exclude-dir=images/  -exclude-dir=docs/ /source/...
 
 .PHONY: image-chroot
-image-chroot: clean-chroot-image ## Build image for a particular arch.
+image-chroot: ## Build image for a particular arch.
 	echo "Building docker image ($(ARCH))..."
 	docker build \
-		--no-cache \
+		--platform $(if $(PLATFORM),$(PLATFORM),linux/$(ARCH)) \
+		$(IMAGE_BUILD_FLAGS) \
 		--build-arg BASE_IMAGE="$(BASE_IMAGE)" \
 		--build-arg VERSION="$(TAG)" \
 		--build-arg TARGETARCH="$(ARCH)" \
@@ -124,6 +131,9 @@ build:  ## Build ingress controller, debug tool and pre-stop hook.
 		TAG=$(TAG) \
 		build/build.sh
 
+.PHONY: build-native
+build-native: ## Build controller binaries using host Go and its caches (Linux targets).
+	bash build/build.sh
 
 .PHONY: clean
 clean: ## Remove .gocache directory.
@@ -190,7 +200,8 @@ e2e-test-binary:  ## Build the Linux test binary and matching Ginkgo CLI from go
 
 .PHONY: e2e-certgen-image
 e2e-certgen-image: ## Build the webhook image from this checkout for local tests (never push).
-	docker buildx build --platform linux/$(ARCH) --load \
+	docker buildx build --platform linux/$(ARCH) --load --pull \
+		$(CERTGEN_CACHE_FLAGS) \
 		--build-arg GOLANG_VERSION=$(GO_VERSION) \
 		--tag "$(CERTGEN_IMAGE)" images/kube-webhook-certgen/rootfs
 
@@ -266,9 +277,9 @@ PUBLISH_CONTROLLER ?= true
 PUBLISH_CONTROLLER_CHROOT ?= true
 
 .PHONY: release # Build a multi-arch docker image
-release: builder clean
+release: builder
 	echo "Building binaries..."
-	$(foreach PLATFORM,$(PLATFORMS), echo -n "$(PLATFORM)..."; ARCH=$(PLATFORM) make build;)
+	for arch in $(PLATFORMS); do $(MAKE) ARCH="$arch" $(RELEASE_BUILD_TARGET) || exit $?; done
 
 ifneq ($(PUBLISH_CONTROLLER),false)
 	echo "Building and pushing ingress-nginx image...$(BUILDX_PLATFORMS)"
