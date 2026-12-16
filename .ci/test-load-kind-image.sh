@@ -36,7 +36,10 @@ run() {
 }
 touch "$STATE"
 run
-! grep -q '^pull ' "$LOG"
+if grep -q '^pull ' "$LOG"; then
+  echo "Unexpected registry pull for a locally available image" >&2
+  exit 1
+fi
 grep -q '^image save --platform linux/arm64 ' "$LOG"
 grep -q '^kind load image-archive --name=test-cluster --nodes=worker1,worker2 ' "$LOG"
 rm "$STATE"
@@ -51,5 +54,8 @@ if FAIL_PULL=true run; then
   echo "Expected a failed pull to abort loading" >&2
   exit 1
 fi
-! grep -q '^kind ' "$LOG"
+if grep -q '^kind ' "$LOG"; then
+  echo "Unexpected Kind import after failed pull" >&2
+  exit 1
+fi
 echo "Kind image loader regression checks passed"

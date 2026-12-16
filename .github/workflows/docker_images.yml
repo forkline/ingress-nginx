@@ -126,7 +126,16 @@ jobs:
       - name: Verify published image manifests
         run: |
           for name in controller controller-chroot kube-webhook-certgen; do
-            docker buildx imagetools inspect "$IMAGE_REGISTRY/$name:$VERSION" >/dev/null
+            image="$IMAGE_REGISTRY/$name:$VERSION"
+            manifest=$(docker buildx imagetools inspect --raw "$image")
+            for arch in $IMAGE_ARCHES; do
+              if ! jq -e --arg arch "$arch" \\
+                'any(.manifests[]?; .platform.os == "linux" and .platform.architecture == $arch)' \\
+                <<< "$manifest" >/dev/null; then
+                echo "::error::$image is missing linux/$arch"
+                exit 1
+              fi
+            done
           done
 
   helm:

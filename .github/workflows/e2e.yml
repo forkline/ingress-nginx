@@ -106,6 +106,9 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
+      - name: Pull Go builder image
+        run: docker pull "$(make -s show-go-build-image)"
+
       - name: Prepare kubectl
         run: |
           curl -LO https://dl.k8s.io/release/v1.35.1/bin/linux/amd64/kubectl
