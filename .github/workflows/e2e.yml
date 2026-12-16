@@ -118,14 +118,14 @@ jobs:
 
       - name: Pre-pull BuildKit image
         run: |
-          for i in 1 2 3 4 5; do
+          for i in 1 2 3 4 5 6 7 8 9 10; do
             if docker pull moby/buildkit:buildx-stable-1; then
               exit 0
             fi
-            echo "Pull attempt $i failed, retrying in 15s..."
-            sleep 15
+            echo "Pull attempt $i failed, retrying in 60s..."
+            sleep 60
           done
-          echo "Failed to pull BuildKit image after 5 attempts"
+          echo "Failed to pull BuildKit image after 10 attempts"
           exit 1
 
       - name: Set up Docker Buildx
