@@ -33,6 +33,11 @@ TAG ?= $(shell cat TAG)
 # the gcb image we use to build already defines GOLANG_VERSION and is a
 # really old version
 GO_VERSION ?= $(shell cat GOLANG_VERSION)
+# The exact Go version is pinned above. Use its Alpine variant without pinning
+# an independently retired Alpine series; CI exercises this same build image.
+GO_BUILD_IMAGE ?= golang:$(GO_VERSION)-alpine
+E2E_BASE_IMAGE ?= $(shell cat test/e2e-image/E2E_BASE_IMAGE)
+CERTGEN_IMAGE ?= ghcr.io/forkline/ingress-nginx/kube-webhook-certgen:$(shell cat images/kube-webhook-certgen/TAG)
 
 # e2e settings
 # Allow limiting the scope of the e2e tests. By default run everything
@@ -110,7 +115,7 @@ clean-chroot-image: ## Removes local image
 
 .PHONY: build
 build:  ## Build ingress controller, debug tool and pre-stop hook.
-	E2E_IMAGE=golang:$(GO_VERSION)-alpine3.23 USE_SHELL=/bin/sh build/run-in-docker.sh \
+	E2E_IMAGE=$(GO_BUILD_IMAGE) USE_SHELL=/bin/sh build/run-in-docker.sh \
 		MAC_OS=$(MAC_OS) \
 		PKG=$(PKG) \
 		ARCH=$(ARCH) \
@@ -146,7 +151,7 @@ golint-check:
 
 .PHONY: test
 test:  ## Run go unit tests.
-	@E2E_IMAGE=golang:$(GO_VERSION)-alpine3.23 USE_SHELL=/bin/sh build/run-in-docker.sh \
+	@E2E_IMAGE=$(GO_BUILD_IMAGE) USE_SHELL=/bin/sh build/run-in-docker.sh \
 		PKG=$(PKG) \
 		MAC_OS=$(MAC_OS) \
 		ARCH=$(ARCH) \
@@ -179,10 +184,15 @@ kind-e2e-chart-tests: ## Run helm chart e2e tests
 	@test/e2e/run-chart-test.sh
 
 .PHONY: e2e-test-binary
-e2e-test-binary:  ## Build binary for e2e tests.
-	@build/run-in-docker.sh \
-		MAC_OS=$(MAC_OS) \
-		ginkgo build ./test/e2e
+e2e-test-binary:  ## Build the Linux test binary and matching Ginkgo CLI from go.mod.
+	CGO_ENABLED=0 GOOS=linux GOARCH=$(ARCH) go test -c -vet=off -o test/e2e/e2e.test ./test/e2e
+	CGO_ENABLED=0 GOOS=linux GOARCH=$(ARCH) go build -mod=mod -o test/e2e-image/ginkgo github.com/onsi/ginkgo/v2/ginkgo
+
+.PHONY: e2e-certgen-image
+e2e-certgen-image: ## Build the webhook image from this checkout for local tests (never push).
+	docker buildx build --platform linux/$(ARCH) --load \
+		--build-arg GOLANG_VERSION=$(GO_VERSION) \
+		--tag "$(CERTGEN_IMAGE)" images/kube-webhook-certgen/rootfs
 
 .PHONY: print-e2e-suite
 print-e2e-suite: e2e-test-binary ## Prints information about the suite of e2e tests.
@@ -240,6 +250,10 @@ run-ingress-controller: ## Run the ingress controller locally using a kubectl pr
 builder:
 	docker buildx create --name $(BUILDER) --bootstrap --use || :
 	docker buildx inspect $(BUILDER)
+
+.PHONY: show-go-build-image
+show-go-build-image:
+	@printf '%s\n' "$(GO_BUILD_IMAGE)"
 
 .PHONY: show-version
 show-version:

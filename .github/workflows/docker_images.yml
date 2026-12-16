@@ -66,6 +66,11 @@ jobs:
             echo "$name=$publish" >> "$GITHUB_OUTPUT"
           done
 
+      - name: Verify Go builder image before expensive builds
+        if: steps.existing.outputs.controller == 'true' || steps.existing.outputs.controller-chroot == 'true'
+        run: |
+          docker buildx imagetools inspect "$(make -s show-go-build-image)" >/dev/null
+
       - name: Publish nginx base image
         if: steps.existing.outputs.controller == 'true' || steps.existing.outputs.controller-chroot == 'true'
         timeout-minutes: 360
@@ -117,6 +122,12 @@ jobs:
             NAME=kube-webhook-certgen \
             TAG="${VERSION}" \
             push
+
+      - name: Verify published image manifests
+        run: |
+          for name in controller controller-chroot kube-webhook-certgen; do
+            docker buildx imagetools inspect "$IMAGE_REGISTRY/$name:$VERSION" >/dev/null
+          done
 
   helm:
     name: Publish digest-pinned Helm chart

@@ -49,6 +49,11 @@ jobs:
               - 'test/e2e-image/**'
               - 'charts/**'
               - 'NGINX_BASE'
+              - 'GOLANG_VERSION'
+              - 'Makefile'
+              - 'build/**'
+              - 'images/kube-webhook-certgen/**'
+              - '.ci/test-load-kind-image.sh'
               - '.ci/prepare-nginx-base-image.sh'
               - '.ci/test-prepare-nginx-base-image.sh'
               - '.github/workflows/e2e.yml'
@@ -69,6 +74,9 @@ jobs:
 
       - name: Test nginx image handoff (registry hit, rebuild, registry miss)
         run: bash .ci/test-prepare-nginx-base-image.sh
+
+      - name: Test platform-aware Kind image loading
+        run: bash .ci/test-load-kind-image.sh
 
       - name: Verify NGINX base version
         shell: bash
@@ -104,9 +112,6 @@ jobs:
           chmod +x ./kubectl
           sudo mv ./kubectl /usr/local/bin/kubectl
 
-      - name: Install ginkgo
-        run: go install -mod=mod github.com/onsi/ginkgo/v2/ginkgo@latest
-
       - name: Log in to GHCR
         uses: docker/login-action@v4
         with:
@@ -127,75 +132,14 @@ jobs:
           export NGINX_IMAGE="ghcr.io/forkline/ingress-nginx/nginx:${NGINX_VERSION}"
           bash ../../.ci/prepare-nginx-base-image.sh
 
-      - name: Pull or build kube-webhook-certgen image
-        working-directory: images
-        run: |
-          CERTGEN_TAG=$(cat kube-webhook-certgen/TAG)
-          CERTGEN_IMAGE="ghcr.io/forkline/ingress-nginx/kube-webhook-certgen"
-          if docker pull ${CERTGEN_IMAGE}:latest; then
-            docker tag ${CERTGEN_IMAGE}:latest ${CERTGEN_IMAGE}:${CERTGEN_TAG}
-            echo "Reused kube-webhook-certgen from registry"
-          else
-            echo "Image not in registry, building locally..."
-            GOLANG_VERSION=$(cat ../GOLANG_VERSION)
-            docker buildx build \
-              --platform linux/amd64 \
-              --build-arg GOLANG_VERSION=${GOLANG_VERSION} \
-              kube-webhook-certgen/rootfs \
-              --tag kube-webhook-certgen:${CERTGEN_TAG} \
-              --load
-            docker tag kube-webhook-certgen:${CERTGEN_TAG} \
-              ${CERTGEN_IMAGE}:${CERTGEN_TAG}
-          fi
-
       - name: Build controller and e2e images
         env:
           TAG: 1.0.0-dev
           ARCH: amd64
           REGISTRY: ingress-controller
         run: |
-          NGINX_VERSION=$(grep 'export NGINX_VERSION=' images/nginx/rootfs/build.sh | sed 's/.*NGINX_VERSION=//')
-          NGINX_BASE_IMAGE=ghcr.io/forkline/ingress-nginx/nginx:${NGINX_VERSION}
-          PKG=k8s.io/ingress-nginx
-          COMMIT_SHA=$(git rev-parse HEAD)
-          REPO_INFO=$(git remote get-url origin)
-          LDFLAGS="-buildid= -w -s"
-          LDFLAGS="${LDFLAGS} -X ${PKG}/version.RELEASE=${TAG}"
-          LDFLAGS="${LDFLAGS} -X ${PKG}/version.COMMIT=${COMMIT_SHA}"
-          LDFLAGS="${LDFLAGS} -X ${PKG}/version.REPO=${REPO_INFO}"
-          for bin in nginx-ingress-controller:cmd/nginx \
-            dbg:cmd/dbg \
-            wait-shutdown:cmd/waitshutdown; do
-            name=${bin%:*}
-            path=${bin#*:}
-            mkdir -p rootfs/bin/${ARCH}
-            CGO_ENABLED=0 go build -trimpath \
-              -ldflags="${LDFLAGS}" -buildvcs=false \
-              -o rootfs/bin/${ARCH}/${name} ${PKG}/${path}
-          done
-          docker build --no-cache \
-            --build-arg BASE_IMAGE=${NGINX_BASE_IMAGE} \
-            --build-arg VERSION=${TAG} \
-            --build-arg TARGETARCH=${ARCH} \
-            --build-arg COMMIT_SHA=${COMMIT_SHA} \
-            -t ${REGISTRY}/controller:${TAG} rootfs
-          docker build --no-cache \
-            --build-arg BASE_IMAGE=${NGINX_BASE_IMAGE} \
-            --build-arg VERSION=${TAG} \
-            --build-arg TARGETARCH=${ARCH} \
-            --build-arg COMMIT_SHA=${COMMIT_SHA} \
-            -t ${REGISTRY}/controller-chroot:${TAG} rootfs \
-            -f rootfs/Dockerfile-chroot
-          CGO_ENABLED=0 GOFLAGS=-vet=off ginkgo build ./test/e2e
-          cp test/e2e/e2e.test test/e2e-image/
-          cp test/e2e/wait-for-nginx.sh test/e2e-image/
-          cp -R charts test/e2e-image/ 2>/dev/null || true
-          cp -R test/e2e/settings/ocsp/* test/e2e-image/ 2>/dev/null || true
-          E2E_BASE_IMAGE="registry.k8s.io/ingress-nginx/e2e-test-runner:v2.2.9@sha256:6eda6a8d17ff65c5af647abb0714b882047b77d18161712d77daf5f610fd4020"
-          docker build \
-            --build-arg E2E_BASE_IMAGE=${E2E_BASE_IMAGE} \
-            --tag nginx-ingress-controller:e2e \
-            test/e2e-image
+          make build image image-chroot e2e-certgen-image
+          make -C test/e2e-image image
           CERTGEN_TAG=$(cat images/kube-webhook-certgen/TAG)
           TAGNGINX=$(cat images/nginx/TAG)
           docker save --platform linux/amd64 \
