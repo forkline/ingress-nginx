@@ -61,7 +61,19 @@ PKG = k8s.io/ingress-nginx
 
 # Image-only targets must not require Go or trigger automatic toolchain downloads.
 # Resolve the host architecture once, independently of the installed Go version.
-HOST_ARCH := $(shell uname -m | sed -e 's/^x86_64$/amd64/' -e 's/^aarch64$/arm64/' -e 's/^i[3-6]86$/386/' -e 's/^armv[5-8]l$/arm/' -e 's/^riscv64gc$/riscv64/')
+HOST_MACHINE := $(shell uname -m)
+ARCH_MAP_x86_64 := amd64
+ARCH_MAP_aarch64 := arm64
+ARCH_MAP_i386 := 386
+ARCH_MAP_i486 := 386
+ARCH_MAP_i586 := 386
+ARCH_MAP_i686 := 386
+ARCH_MAP_armv5l := arm
+ARCH_MAP_armv6l := arm
+ARCH_MAP_armv7l := arm
+ARCH_MAP_armv8l := arm
+ARCH_MAP_riscv64gc := riscv64
+HOST_ARCH := $(or $(ARCH_MAP_$(HOST_MACHINE)),$(HOST_MACHINE))
 ARCH ?= $(HOST_ARCH)
 ifeq ($(ARCH),)
     $(error mandatory variable ARCH is empty; set ARCH explicitly)
@@ -281,7 +293,7 @@ PUBLISH_CONTROLLER_CHROOT ?= true
 .PHONY: release # Build a multi-arch docker image
 release: builder
 	echo "Building binaries..."
-	for arch in $(PLATFORMS); do $(MAKE) ARCH="$arch" $(RELEASE_BUILD_TARGET) || exit $?; done
+	$(foreach arch,$(PLATFORMS),$(MAKE) ARCH=$(arch) $(RELEASE_BUILD_TARGET);)
 
 ifneq ($(PUBLISH_CONTROLLER),false)
 	echo "Building and pushing ingress-nginx image...$(BUILDX_PLATFORMS)"
