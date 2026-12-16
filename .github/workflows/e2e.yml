@@ -31,6 +31,7 @@ jobs:
     outputs:
       e2e: ${{ steps.filter.outputs.e2e }}
       nginx: ${{ steps.filter.outputs.nginx }}
+      builder: ${{ steps.filter.outputs.builder }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -49,11 +50,25 @@ jobs:
               - 'test/e2e-image/**'
               - 'charts/**'
               - 'NGINX_BASE'
+              - 'GOLANG_VERSION'
+              - 'Makefile'
+              - 'build/**'
+              - 'images/kube-webhook-certgen/**'
+              - '.ci/test-load-kind-image.sh'
+              - '.ci/test-make-architecture.sh'
+              - '.ci/verify-go-builder.sh'
               - '.ci/prepare-nginx-base-image.sh'
               - '.ci/test-prepare-nginx-base-image.sh'
               - '.github/workflows/e2e.yml'
+              - '.github/workflows/docker_images.yml'
             nginx:
               - 'images/nginx/**'
+            builder:
+              - 'GOLANG_VERSION'
+              - 'Makefile'
+              - '.ci/verify-go-builder.sh'
+              - '.github/workflows/e2e.yml'
+              - '.github/workflows/docker_images.yml'
 
   build:
     name: Build test images
@@ -69,6 +84,12 @@ jobs:
 
       - name: Test nginx image handoff (registry hit, rebuild, registry miss)
         run: bash .ci/test-prepare-nginx-base-image.sh
+
+      - name: Test platform-aware Kind image loading
+        run: bash .ci/test-load-kind-image.sh
+
+      - name: Test Make targets without a Go toolchain
+        run: bash .ci/test-make-architecture.sh
 
       - name: Verify NGINX base version
         shell: bash
@@ -90,7 +111,7 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GOLANG_VERSION }}
-          check-latest: true
+          cache-dependency-path: go.sum
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4
@@ -98,14 +119,16 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
+      - name: Verify local Go builder image without pulling layers
+        if: needs.changes.outputs.builder == 'true' || github.event_name == 'workflow_dispatch'
+        timeout-minutes: 3
+        run: bash .ci/verify-go-builder.sh
+
       - name: Prepare kubectl
         run: |
           curl -LO https://dl.k8s.io/release/v1.35.1/bin/linux/amd64/kubectl
           chmod +x ./kubectl
           sudo mv ./kubectl /usr/local/bin/kubectl
-
-      - name: Install ginkgo
-        run: go install -mod=mod github.com/onsi/ginkgo/v2/ginkgo@latest
 
       - name: Log in to GHCR
         uses: docker/login-action@v4
@@ -127,84 +150,36 @@ jobs:
           export NGINX_IMAGE="ghcr.io/forkline/ingress-nginx/nginx:${NGINX_VERSION}"
           bash ../../.ci/prepare-nginx-base-image.sh
 
-      - name: Pull or build kube-webhook-certgen image
-        working-directory: images
-        run: |
-          CERTGEN_TAG=$(cat kube-webhook-certgen/TAG)
-          CERTGEN_IMAGE="ghcr.io/forkline/ingress-nginx/kube-webhook-certgen"
-          if docker pull ${CERTGEN_IMAGE}:latest; then
-            docker tag ${CERTGEN_IMAGE}:latest ${CERTGEN_IMAGE}:${CERTGEN_TAG}
-            echo "Reused kube-webhook-certgen from registry"
-          else
-            echo "Image not in registry, building locally..."
-            GOLANG_VERSION=$(cat ../GOLANG_VERSION)
-            docker buildx build \
-              --platform linux/amd64 \
-              --build-arg GOLANG_VERSION=${GOLANG_VERSION} \
-              kube-webhook-certgen/rootfs \
-              --tag kube-webhook-certgen:${CERTGEN_TAG} \
-              --load
-            docker tag kube-webhook-certgen:${CERTGEN_TAG} \
-              ${CERTGEN_IMAGE}:${CERTGEN_TAG}
-          fi
-
       - name: Build controller and e2e images
         env:
           TAG: 1.0.0-dev
           ARCH: amd64
           REGISTRY: ingress-controller
+          NGINX_CHANGED: ${{ needs.changes.outputs.nginx }}
+          BUILD_CHROOT: ${{ github.event_name != 'pull_request' }}
+          CERTGEN_CACHE_FLAGS: >-
+            --cache-from type=gha,scope=certgen-e2e
+            --cache-to type=gha,mode=max,scope=certgen-e2e,ignore-error=true
         run: |
-          NGINX_VERSION=$(grep 'export NGINX_VERSION=' images/nginx/rootfs/build.sh | sed 's/.*NGINX_VERSION=//')
-          NGINX_BASE_IMAGE=ghcr.io/forkline/ingress-nginx/nginx:${NGINX_VERSION}
-          PKG=k8s.io/ingress-nginx
-          COMMIT_SHA=$(git rev-parse HEAD)
-          REPO_INFO=$(git remote get-url origin)
-          LDFLAGS="-buildid= -w -s"
-          LDFLAGS="${LDFLAGS} -X ${PKG}/version.RELEASE=${TAG}"
-          LDFLAGS="${LDFLAGS} -X ${PKG}/version.COMMIT=${COMMIT_SHA}"
-          LDFLAGS="${LDFLAGS} -X ${PKG}/version.REPO=${REPO_INFO}"
-          for bin in nginx-ingress-controller:cmd/nginx \
-            dbg:cmd/dbg \
-            wait-shutdown:cmd/waitshutdown; do
-            name=${bin%:*}
-            path=${bin#*:}
-            mkdir -p rootfs/bin/${ARCH}
-            CGO_ENABLED=0 go build -trimpath \
-              -ldflags="${LDFLAGS}" -buildvcs=false \
-              -o rootfs/bin/${ARCH}/${name} ${PKG}/${path}
-          done
-          docker build --no-cache \
-            --build-arg BASE_IMAGE=${NGINX_BASE_IMAGE} \
-            --build-arg VERSION=${TAG} \
-            --build-arg TARGETARCH=${ARCH} \
-            --build-arg COMMIT_SHA=${COMMIT_SHA} \
-            -t ${REGISTRY}/controller:${TAG} rootfs
-          docker build --no-cache \
-            --build-arg BASE_IMAGE=${NGINX_BASE_IMAGE} \
-            --build-arg VERSION=${TAG} \
-            --build-arg TARGETARCH=${ARCH} \
-            --build-arg COMMIT_SHA=${COMMIT_SHA} \
-            -t ${REGISTRY}/controller-chroot:${TAG} rootfs \
-            -f rootfs/Dockerfile-chroot
-          CGO_ENABLED=0 GOFLAGS=-vet=off ginkgo build ./test/e2e
-          cp test/e2e/e2e.test test/e2e-image/
-          cp test/e2e/wait-for-nginx.sh test/e2e-image/
-          cp -R charts test/e2e-image/ 2>/dev/null || true
-          cp -R test/e2e/settings/ocsp/* test/e2e-image/ 2>/dev/null || true
-          E2E_BASE_IMAGE="registry.k8s.io/ingress-nginx/e2e-test-runner:v2.2.9@sha256:6eda6a8d17ff65c5af647abb0714b882047b77d18161712d77daf5f610fd4020"
-          docker build \
-            --build-arg E2E_BASE_IMAGE=${E2E_BASE_IMAGE} \
-            --tag nginx-ingress-controller:e2e \
-            test/e2e-image
+          if [[ "$NGINX_CHANGED" == "true" ]]; then
+            export IMAGE_BUILD_FLAGS=--no-cache
+          fi
+          make build-native image e2e-certgen-image
+          make -C test/e2e-image image
           CERTGEN_TAG=$(cat images/kube-webhook-certgen/TAG)
           TAGNGINX=$(cat images/nginx/TAG)
-          docker save --platform linux/amd64 \
-            nginx-ingress-controller:e2e \
-            ingress-controller/controller:1.0.0-dev \
-            ingress-controller/controller-chroot:1.0.0-dev \
-            ingress-nginx/nginx:${TAGNGINX} \
-            ghcr.io/forkline/ingress-nginx/kube-webhook-certgen:${CERTGEN_TAG} \
-            | gzip > docker.tar.gz
+          images=(
+            nginx-ingress-controller:e2e
+            ingress-controller/controller:1.0.0-dev
+            "ingress-nginx/nginx:${TAGNGINX}"
+            "ghcr.io/forkline/ingress-nginx/kube-webhook-certgen:${CERTGEN_TAG}"
+          )
+          # The chroot E2E job is not scheduled for pull requests.
+          if [[ "$BUILD_CHROOT" == "true" ]]; then
+            make image-chroot
+            images+=(ingress-controller/controller-chroot:1.0.0-dev)
+          fi
+          docker save --platform linux/amd64 "${images[@]}" | gzip > docker.tar.gz
 
       - name: Upload image cache
         uses: actions/upload-artifact@v7
@@ -212,6 +187,8 @@ jobs:
           name: docker.tar.gz
           path: docker.tar.gz
           retention-days: 1
+          # The archive is already compressed; do not compress it twice.
+          compression-level: 0
 
   chart-test:
     name: Chart e2e
@@ -241,6 +218,7 @@ jobs:
 
       - name: Run chart tests
         env:
+          ARCH: amd64
           K8S_VERSION: v1.35.1
           SKIP_IMAGE_CREATION: true
         run: |
@@ -282,6 +260,7 @@ jobs:
 
       - name: Run e2e tests
         env:
+          ARCH: amd64
           K8S_VERSION: v1.35.1
           SKIP_CLUSTER_CREATION: false
           SKIP_INGRESS_IMAGE_CREATION: true
@@ -353,6 +332,7 @@ jobs:
 
       - name: Run chroot e2e tests
         env:
+          ARCH: amd64
           K8S_VERSION: v1.35.1
           IS_CHROOT: true
           SKIP_CLUSTER_CREATION: false

@@ -33,9 +33,11 @@ fi
 
 
 export CGO_ENABLED=0
+export GOOS=linux
 export GOARCH="${ARCH}"
 
 TARGETS_DIR="rootfs/bin/${ARCH}"
+mkdir -p "${TARGETS_DIR}"
 echo "Building targets for ${ARCH}, generated targets in ${TARGETS_DIR} directory."
 
 echo "Building ${PKG}/cmd/nginx"

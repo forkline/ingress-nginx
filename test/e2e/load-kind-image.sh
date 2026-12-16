@@ -23,6 +23,13 @@ ARCHIVE_DIR="$(mktemp -d)"
 trap 'rm -rf "${ARCHIVE_DIR}"' EXIT
 ARCHIVE="${ARCHIVE_DIR}/image.tar"
 
-echo "[kind] exporting ${IMAGE} for linux/${NODE_ARCH}..."
-docker image save --platform "linux/${NODE_ARCH}" --output "${ARCHIVE}" "${IMAGE}"
+PLATFORM="linux/${NODE_ARCH}"
+echo "[kind] exporting ${IMAGE} for ${PLATFORM}..."
+# BuildKit may have cached a FROM image without importing it into Docker.
+# Saving also detects incomplete platform blobs, unlike a tag-only inspect.
+if ! docker image save --platform "${PLATFORM}" --output "${ARCHIVE}" "${IMAGE}"; then
+  echo "[kind] pulling ${IMAGE} for ${PLATFORM}..."
+  docker pull --platform "${PLATFORM}" "${IMAGE}"
+  docker image save --platform "${PLATFORM}" --output "${ARCHIVE}" "${IMAGE}"
+fi
 kind load image-archive --name="${CLUSTER_NAME}" --nodes="${NODES}" "${ARCHIVE}"

@@ -12,12 +12,13 @@ RUN apk update \
   openssl \
   sqlite-dev
 
-COPY --from=BASE /go/bin/ginkgo /usr/local/bin/
 COPY --from=BASE /usr/local/bin/helm /usr/local/bin/
 COPY --from=BASE /usr/local/bin/kubectl /usr/local/bin/
 COPY --from=BASE /usr/bin/cfssl /usr/local/bin/
 COPY --from=BASE /usr/bin/cfssljson /usr/local/bin/
 
 COPY . /
+# The CLI must match the Ginkgo library linked into e2e.test.
+RUN mv /ginkgo /usr/local/bin/ginkgo
 
 CMD [ "/e2e.sh" ]

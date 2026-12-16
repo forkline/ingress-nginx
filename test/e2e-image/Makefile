@@ -1,11 +1,11 @@
 
 DIR:=$(shell dirname $(realpath $(firstword $(MAKEFILE_LIST))))
-E2E_BASE_IMAGE ?= "ghcr.io/forkline/ingress-nginx/e2e-test-runner:2026.5.18"
+E2E_BASE_IMAGE ?= $(shell cat $(DIR)/E2E_BASE_IMAGE)
 
 image:
 	echo "..entered Makefile in /test/e2e-image"
 	echo "..calling Make target <<e2e-test-binary>> in /Makefile from inside /test/e2e-image/Makefile"
-	make -C $(DIR)/../../ e2e-test-binary
+	$(MAKE) -C $(DIR)/../../ e2e-test-binary
 	echo "..done building e2e-test-binary from /test/e2e-image/Makefile"
 
 	cp $(DIR)/../e2e/e2e.test .
@@ -16,7 +16,7 @@ image:
 	cp -R $(DIR)/../../test/e2e/settings/ocsp/* .
 
 	docker build \
-		--build-arg E2E_BASE_IMAGE=$(E2E_BASE_IMAGE) \
+		--build-arg E2E_BASE_IMAGE="$(E2E_BASE_IMAGE)" \
 		--tag nginx-ingress-controller:e2e .
 
 clean:

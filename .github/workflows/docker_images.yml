@@ -66,6 +66,22 @@ jobs:
             echo "$name=$publish" >> "$GITHUB_OUTPUT"
           done
 
+      - name: Verify Go builder image before expensive builds
+        if: steps.existing.outputs.controller == 'true' || steps.existing.outputs.controller-chroot == 'true'
+        timeout-minutes: 3
+        run: bash .ci/verify-go-builder.sh
+
+      - name: Read Go version
+        if: steps.existing.outputs.controller == 'true' || steps.existing.outputs.controller-chroot == 'true'
+        run: echo "GOLANG_VERSION=$(cat GOLANG_VERSION)" >> "$GITHUB_ENV"
+
+      - name: Set up Go for native cross-compilation
+        if: steps.existing.outputs.controller == 'true' || steps.existing.outputs.controller-chroot == 'true'
+        uses: actions/setup-go@v7
+        with:
+          go-version: ${{ env.GOLANG_VERSION }}
+          cache-dependency-path: go.sum
+
       - name: Publish nginx base image
         if: steps.existing.outputs.controller == 'true' || steps.existing.outputs.controller-chroot == 'true'
         timeout-minutes: 360
@@ -105,11 +121,16 @@ jobs:
             REGISTRY="${{ env.IMAGE_REGISTRY }}" \
             BASE_IMAGE="${{ env.IMAGE_REGISTRY }}/nginx:${NGINX_VERSION}" \
             TAG="${VERSION}" \
+            RELEASE_BUILD_TARGET=build-native \
             release
 
       - name: Publish kube-webhook-certgen image
         if: steps.existing.outputs.kube-webhook-certgen == 'true'
         working-directory: images
+        env:
+          CACHE_FLAGS: >-
+            --cache-from type=gha,scope=certgen-release
+            --cache-to type=gha,mode=max,scope=certgen-release,ignore-error=true
         run: |
           make \
             PLATFORMS="${{ env.IMAGE_PLATFORMS }}" \
@@ -117,6 +138,21 @@ jobs:
             NAME=kube-webhook-certgen \
             TAG="${VERSION}" \
             push
+
+      - name: Verify published image manifests
+        run: |
+          for name in controller controller-chroot kube-webhook-certgen; do
+            image="$IMAGE_REGISTRY/$name:$VERSION"
+            manifest=$(docker buildx imagetools inspect --raw "$image")
+            for arch in $IMAGE_ARCHES; do
+              if ! jq -e --arg arch "$arch" \
+                'any(.manifests[]?; .platform.os == "linux" and .platform.architecture == $arch)' \
+                <<< "$manifest" >/dev/null; then
+                echo "::error::$image is missing linux/$arch"
+                exit 1
+              fi
+            done
+          done
 
   helm:
     name: Publish digest-pinned Helm chart

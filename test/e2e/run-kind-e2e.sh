@@ -84,19 +84,17 @@ fi
 if [ "${SKIP_INGRESS_IMAGE_CREATION}" = "false" ]; then
   echo "[dev-env] building image"
   if [ "${IS_CHROOT}" = "true" ]; then
-    make BASE_IMAGE="${NGINX_BASE_IMAGE}" -C "${DIR}"/../../ clean-image build image-chroot
+    make BASE_IMAGE="${NGINX_BASE_IMAGE}" -C "${DIR}"/../../ build image-chroot
     docker tag ${REGISTRY}/controller-chroot:${TAG} ${REGISTRY}/controller:${TAG}
   else
-    make BASE_IMAGE="${NGINX_BASE_IMAGE}" -C "${DIR}"/../../ clean-image build image
+    make BASE_IMAGE="${NGINX_BASE_IMAGE}" -C "${DIR}"/../../ build image
   fi
 
+  make -C "${DIR}/../../" e2e-certgen-image
   echo "[dev-env] .. done building controller images"
 fi
 
 if [ "${SKIP_E2E_IMAGE_CREATION}" = "false" ]; then
-  if ! command -v ginkgo &> /dev/null; then
-    go install github.com/onsi/ginkgo/v2/ginkgo@v2.28.1
-  fi
 
   echo "[dev-env] .. done building controller images"
   echo "[dev-env] now building e2e-image.."
@@ -115,12 +113,9 @@ kind load docker-image --name="${KIND_CLUSTER_NAME}" --nodes="${KIND_WORKERS}" "
 # platforms in the manifest index without the corresponding blobs.
 bash "${DIR}/load-kind-image.sh" "${NGINX_BASE_IMAGE}" "${KIND_CLUSTER_NAME}" "${KIND_WORKERS}"
 
-CERTGEN_TAG=$(cat "${DIR}"/../../images/kube-webhook-certgen/TAG)
-CERTGEN_IMAGE="ghcr.io/forkline/ingress-nginx/kube-webhook-certgen:${CERTGEN_TAG}"
-if docker image inspect ${CERTGEN_IMAGE} >/dev/null 2>&1; then
-  echo "[dev-env] loading webhook-certgen image into kind..."
-  bash "${DIR}/load-kind-image.sh" "${CERTGEN_IMAGE}" "${KIND_CLUSTER_NAME}" "${KIND_WORKERS}"
-fi
+CERTGEN_IMAGE=${CERTGEN_IMAGE:-ghcr.io/forkline/ingress-nginx/kube-webhook-certgen:$(cat "${DIR}/../../images/kube-webhook-certgen/TAG")}
+echo "[dev-env] loading webhook-certgen image into kind..."
+bash "${DIR}/load-kind-image.sh" "${CERTGEN_IMAGE}" "${KIND_CLUSTER_NAME}" "${KIND_WORKERS}"
 
 echo "[dev-env] running e2e tests..."
 make -C "${DIR}"/../../ e2e-test

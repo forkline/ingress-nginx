@@ -24,6 +24,7 @@ DIR = $(shell dirname $(realpath $(lastword $(MAKEFILE_LIST))))
 BASE_IMAGE ?= $(shell cat $(DIR)/../NGINX_BASE)
 GOLANG_VERSION ?= $(shell cat $(DIR)/../GOLANG_VERSION)
 EXTRAARGS ?= $(shell cat $(NAME)/EXTRAARGS)
+CACHE_FLAGS ?=
 
 .PHONY: builder
 builder:
@@ -41,6 +42,7 @@ build: builder
 		--build-arg BASE_IMAGE=$(BASE_IMAGE) \
 		--build-arg GOLANG_VERSION=$(GOLANG_VERSION) \
 		$(EXTRAARGS) \
+		$(CACHE_FLAGS) \
 		$(NAME)/rootfs \
 		--tag $(IMAGE):$(TAG) \
 		--tag $(IMAGE):latest \
