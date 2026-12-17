@@ -386,6 +386,8 @@ google.golang.org/grpc/examples v0.0.0-20261216164833-59b48827f3dc h1:5BFJ/5kYFA
 google.golang.org/grpc/examples v0.0.0-20261216164833-59b48827f3dc/go.mod h1:oVtzmJzmXE014/0vckqdBJJRnfM2rFFUzVzDCZrYF34=
 google.golang.org/grpc/examples v0.0.0-20261217043713-6455072f61df h1:ESdr5ACR/EXj8fq0ZendUm68lvUXUz1I7zm1RDsZxKk=
 google.golang.org/grpc/examples v0.0.0-20261217043713-6455072f61df/go.mod h1:oVtzmJzmXE014/0vckqdBJJRnfM2rFFUzVzDCZrYF34=
+google.golang.org/grpc/examples v0.0.0-20261217174503-80aaccd1c867 h1:4vDRvl3yG2ri8LFDE8JPOWGH+cd6HExt3zuHiQyuuLA=
+google.golang.org/grpc/examples v0.0.0-20261217174503-80aaccd1c867/go.mod h1:oVtzmJzmXE014/0vckqdBJJRnfM2rFFUzVzDCZrYF34=
 google.golang.org/protobuf v1.36.11 h1:fV6ZwhNocDyBLK0dj+fg8ektcVegBBuEolpbTQyBNVE=
 google.golang.org/protobuf v1.36.11/go.mod h1:HTf+CrKn2C3g5S8VImy6tdcUvCska2kB7j23XfzDpco=
 google.golang.org/protobuf v1.36.12 h1:pJOKDDOyeXErUroCihFAd5LQuwXBSpVnKGrj5o/fwxc=
