@@ -1,4 +1,4 @@
-FROM squidfunk/mkdocs-material:9.8.2
+FROM squidfunk/mkdocs-material:9.8.3
 
 COPY action.sh /action.sh
 
