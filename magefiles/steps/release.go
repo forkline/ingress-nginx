@@ -24,11 +24,10 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/google/go-github/v93/github"
+	"github.com/google/go-github/v94/github"
 	"github.com/magefile/mage/mg"
 	"github.com/magefile/mage/sh"
 	"go.yaml.in/yaml/v3"
-	"golang.org/x/oauth2"
 
 	utils "k8s.io/ingress-nginx/magefiles/utils"
 )
@@ -198,11 +197,7 @@ func updateStaticManifest() error {
 //}
 
 func githubClient() *github.Client {
-	ts := oauth2.StaticTokenSource(
-		&oauth2.Token{AccessToken: GITHUB_TOKEN},
-	)
-	oauthClient := oauth2.NewClient(ctx, ts)
-	client, err := github.NewClient(github.WithHTTPClient(oauthClient))
+	client, err := github.NewClient(github.WithAuthToken(GITHUB_TOKEN))
 	utils.CheckIfError(err, "Error creating GitHub client")
 	return client
 }
